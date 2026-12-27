@@ -85,7 +85,7 @@ const RUN = `(?!${UNSPACED})${LETTER}`;
 const WORD = new RegExp(`(?=${LETTER})${UNSPACED}|${RUN}(?:${RUN}|[:.,](?=\\p{N}))*`, "gu");
 const NUMBER_MARKS = /[:.,]/gu;
 const SENTENCE_END = /^["'”’)\]」』）]*(?:[.!?…](?=\s|$)|[。！？])/u;
-const SENTENCE_REST = /^(?:[-‐‑](?=\p{L})|[\s.,;:!?…。、，！？；：·।%°'"’”\p{Pe}\p{Pf}]+)/u;
+const SENTENCE_REST = /^(?:[-‐‑](?=[\p{L}\p{N}])|[\s.,;:!?…。、，！？；：·।%°'"’”\p{Pe}\p{Pf}]+)/u;
 const DIGIT = /\p{N}/u;
 const NOT_DIGITS = /\P{N}+/gu;
 const WORD_TO_NUMBER_CHANGE = 0.5;
@@ -196,14 +196,14 @@ function mayBeExtended(sent: Word, heard: Word): boolean {
   );
 }
 
-function sentEnd(words: readonly Word[], sentWords: readonly Word[]): number {
+function heardSentCount(words: readonly Word[], sentWords: readonly Word[]): number {
   const lastSent = sentWords.at(-1);
   if (!lastSent) return 0;
   const changed = sentWords.findIndex((word, index) => word.spelling !== words[index]?.spelling);
   const same = Math.max(0, (changed < 0 ? sentWords.length : changed) - 1);
   const heard = words.slice(same);
   const costs = costsByHeardWords(sentWords.slice(same), heard);
-  let last = same - 1;
+  let count = same;
   let fewest = costs[0] ?? Number.POSITIVE_INFINITY;
   for (const [index, word] of heard.entries()) {
     const sameWord = word.spelling === lastSent.spelling ? SAME_LAST_WORD_BONUS : 0;
@@ -211,18 +211,22 @@ function sentEnd(words: readonly Word[], sentWords: readonly Word[]): number {
     const cost = (costs[index + 1] ?? Number.POSITIVE_INFINITY) - bonus;
     if (cost >= fewest) continue;
     fewest = cost;
-    last = same + index;
+    count = same + index + 1;
   }
-  const word = words[last];
-  if (DIGIT.test(lastSent.spelling) && !digitsOf(word?.spelling ?? "").endsWith(digitsOf(lastSent.spelling)))
-    return sentEnd(words, sentWords.slice(0, -1));
-  if (!word) return 0;
-  return mayBeExtended(lastSent, word) ? (words[last - 1]?.end ?? 0) : word.end;
+  const sentDigits = digitsOf(lastSent.spelling);
+  const word = words[count - 1];
+  if (sentDigits && !digitsOf(word?.spelling ?? "").endsWith(sentDigits)) {
+    const before = heardSentCount(words, sentWords.slice(0, -1));
+    const heardDigits = words.slice(before, count).map((word) => digitsOf(word.spelling));
+    if (!heardDigits.join("").endsWith(sentDigits)) return before;
+  }
+  return word && mayBeExtended(lastSent, word) ? count - 1 : count;
 }
 
 export function withoutSentText(text: string, sentText: string): string {
-  const end = sentEnd(wordsOf(text), wordsOf(sentText));
-  return end === 0 ? text : text.slice(end).replace(SENTENCE_REST, "");
+  const words = wordsOf(text);
+  const last = words[heardSentCount(words, wordsOf(sentText)) - 1];
+  return last ? text.slice(last.end).replace(SENTENCE_REST, "") : text;
 }
 
 export function pickRecognitionLocale(preferred: readonly string[], supported: readonly string[]): string {
