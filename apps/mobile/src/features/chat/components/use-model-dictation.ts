@@ -21,6 +21,7 @@ import { requestMicrophoneAccess, requestRecognitionAccess, speechRecognition } 
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { withoutSentText } from "../model/late-words";
 import {
   applyDictationResult,
   type DictationEnd,
@@ -36,7 +37,6 @@ import {
   microphoneUnavailableNotice,
   noWordsNotice,
   spokenText,
-  withoutSentText,
 } from "../model/voice-dictation";
 import type { VoiceDictation } from "./use-voice-dictation";
 

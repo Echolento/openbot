@@ -22,6 +22,7 @@ import {
   speechRecognition,
 } from "@/shared/lib/speech-recognition";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { withoutSentText } from "../model/late-words";
 import {
   applyDictationResult,
   type DictationEnd,
@@ -38,7 +39,6 @@ import {
   recognizerLanguage,
   retriesWithSystemService,
   spokenText,
-  withoutSentText,
 } from "../model/voice-dictation";
 import {
   type ModelRecognition,
