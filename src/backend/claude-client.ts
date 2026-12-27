@@ -4098,7 +4098,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (tasks) yield* this.#backgroundTasks(runtime, tasks.toolUseIds);
     const turn = yield* expectedTurn;
     const clientId = getString(params, "clientUserMessageId");
-    if (isRecord(params) && params.speaksReply === true) turn.speaks = true;
+    if (isRecord(params) && params.speaksReply === true && !turn.speaks) {
+      turn.speaks = true;
+      if (turn.text) this.#speakText(runtime, turn, turn.text, false);
+    }
     const messageId = promptUuid(runtime, clientId);
     takePrompt(runtime, messageId);
     turn.messageIds.add(messageId);

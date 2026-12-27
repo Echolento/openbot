@@ -111,6 +111,7 @@ interface LateWords {
   until: number;
   limit: number;
   voiced: number;
+  ending: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -385,6 +386,7 @@ function createController({
   let heardSettled: boolean | undefined;
   let late: LateWords | null = null;
   let quietStop = false;
+  let answerComplete = false;
   let watching = false;
   let interruption: { reply: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -550,7 +552,7 @@ function createController({
     clearTimers();
     void haptics.selection();
     const until = spokeAt + turnEndSilence();
-    late = { until, limit: performance.now() + LATE_WORDS_LIMIT_MS, voiced: 0, timer: null };
+    late = { until, limit: performance.now() + LATE_WORDS_LIMIT_MS, voiced: 0, ending: false, timer: null };
     waitForLateWords(late);
     setPhase("sending");
     deliver(text);
@@ -572,10 +574,20 @@ function createController({
   }
 
   function stopLateWords(): void {
-    if (!late) return;
-    forgetLateWords();
+    const current = late;
+    if (!current || current.ending) return;
+    if (current.timer) clearTimeout(current.timer);
+    current.ending = true;
     quietStop = true;
-    void dictation()?.finish(true);
+    const finished = dictation()?.finish(true);
+    if (finished && phase === "thinking" && !muted && current.voiced >= LATE_WORDS_VOICED_FRAMES)
+      void finished.then(() => followWithoutLateWords(current));
+    else followWithoutLateWords(current);
+  }
+
+  function followWithoutLateWords(current: LateWords): void {
+    if (late !== current) return;
+    forgetLateWords();
     if (phase === "thinking") followReply();
   }
 
@@ -586,7 +598,23 @@ function createController({
   }
 
   function skipSpokenParts(): void {
-    if (spokenTurn) spokenFrom = { turnId: spokenTurn.turnId, part: spokenTurn.parts.length };
+    if (!spokenTurn) return;
+    const { turnId } = spokenTurn;
+    spokenFrom = { turnId, part: spokenTurn.parts.length };
+    const { conversation, provider } = input();
+    const notes = (conversation?.messages ?? []).filter((message) => isProgressUpdate(message, turnId, provider));
+    const known = readUpdates?.turnId === turnId ? readUpdates.ids : [];
+    readUpdates = { turnId, ids: new Set([...known, ...notes.map((message) => message.id)]) };
+  }
+
+  function completeAnswer(): void {
+    if (phase === "speaking") pending = null;
+    else answerComplete = true;
+  }
+
+  function stopUnheardAnswer(): void {
+    for (const id of readIds) readUpdates?.ids.delete(id);
+    stopSpeaking();
   }
 
   function continueTurn(text: string): void {
@@ -651,6 +679,7 @@ function createController({
     readIds = [];
     readTexts.clear();
     spokenText = "";
+    answerComplete = false;
   }
 
   function drop(): void {
@@ -775,6 +804,7 @@ function createController({
             if (pauseTimer) clearTimeout(pauseTimer);
             pauseTimer = null;
             setPhase("speaking");
+            if (answerComplete) pending = null;
             if (!interruption) speakingPulse(speechLevel);
             stopLateWords();
             watchForInterruption();
@@ -813,7 +843,7 @@ function createController({
     if (!readTexts.has(answer.id)) readIds.push(answer.id);
     readTexts.set(answer.id, answer.text);
     voice.update(replyText(), complete, settled && readIds.at(-1) === answer.id);
-    if (complete) pending = null;
+    if (complete) completeAnswer();
   }
 
   function readSpokenTurn(turn: SpokenTurn, answer: ConversationMessage | null): boolean {
@@ -825,7 +855,7 @@ function createController({
     if (answer) {
       spokenText = withWholeAnswer(all, last, answer.text);
       voice.update(spokenText, true);
-      pending = null;
+      completeAnswer();
       return true;
     }
     spokenText = all;
@@ -839,7 +869,7 @@ function createController({
       listen();
       return;
     }
-    pending = null;
+    completeAnswer();
     reading.update(replyText(), true);
   }
 
@@ -875,6 +905,10 @@ function createController({
       if (readSpokenTurn(spokenTurn, answer)) {
         if (answer || active || latest) forgetGrace(current);
         else waitForAnswer(current);
+        return;
+      }
+      if (active && !spokenTurn.broken) {
+        forgetGrace(current);
         return;
       }
     }
@@ -939,8 +973,8 @@ function createController({
     const before = previousRecognizerPhase;
     previousRecognizerPhase = next;
     if (next === "idle") {
-      forgetLateWords();
       quietStop = false;
+      if (late) followWithoutLateWords(late);
     }
     if (next === "listening") {
       sessionListened = true;
@@ -1068,9 +1102,12 @@ function createController({
     },
     voice(speaking: boolean): void {
       if (late && open && !exiting && !muted && phase === "thinking") {
-        if (!speaking) return;
+        if (!speaking || late.ending) return;
         late.voiced += 1;
-        if (late.voiced === LATE_WORDS_VOICED_FRAMES && reading) stopSpeaking();
+        if (late.voiced === LATE_WORDS_VOICED_FRAMES) {
+          late.limit = performance.now() + MAX_TURN_MS;
+          if (reading) stopUnheardAnswer();
+        }
         late.until = performance.now() + turnEndSilence();
         waitForLateWords(late);
         return;

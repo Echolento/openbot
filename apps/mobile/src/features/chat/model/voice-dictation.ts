@@ -78,22 +78,17 @@ export function serviceLanguage(chosen: string, languages: readonly string[]): s
   return languages.includes(code) ? code : chosen;
 }
 
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/gu;
+const WORD =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]+/gu;
 
 export function wordCount(text: string): number {
-  return (text.match(UNSPACED)?.length ?? 0) + text.replace(UNSPACED, " ").split(/\s+/u).filter(Boolean).length;
+  return text.match(WORD)?.length ?? 0;
 }
 
 export function withoutFirstWords(text: string, count: number): string {
   if (count === 0) return text;
-  let left = count;
-  for (const match of text.matchAll(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|\S/gu)) {
-    const starts = match.index === 0 || /\s/u.test(text[match.index - 1] ?? "") || match[0].search(UNSPACED) === 0;
-    if (!starts) continue;
-    if (left === 0) return text.slice(match.index);
-    left -= 1;
-  }
-  return "";
+  const next = Array.from(text.matchAll(WORD))[count];
+  return next ? text.slice(next.index) : "";
 }
 
 export function pickRecognitionLocale(preferred: readonly string[], supported: readonly string[]): string {
