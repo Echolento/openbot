@@ -816,7 +816,7 @@ export type TeamApiNearWallet = Pick<
   | "receiveSignature"
 >;
 
-export interface TeamApiSpokenReplies {
+interface TeamApiSpokenReplies {
   subscribe(listener: (event: SpokenReplyEvent, memberId: string | null) => void): () => void;
 }
 
