@@ -87,7 +87,9 @@ const NUMBER_MARKS = /[:.,]/gu;
 const SENTENCE_END = /^["'”’)\]」』）]*(?:[.!?…](?=\s|$)|[。！？])/u;
 const SENTENCE_REST = /^[\s.,;:!?…。、，！？；：·।%°'"’”\p{Pe}\p{Pf}]+/u;
 const DIGIT = /\p{N}/u;
-const NUMBER_CHANGE = 0.5;
+const NOT_DIGITS = /\P{N}+/gu;
+const WORD_TO_NUMBER_CHANGE = 0.5;
+const NUMBER_TO_WORD_CHANGE = 1;
 const SIMILAR_CHANGE = 0.5;
 const SIMILAR_JOINED_CHANGE = 0.25;
 const NUMBER_WORD_CHANGE = 0.1;
@@ -133,15 +135,17 @@ function letterChanges(left: string, right: string): number {
 
 function rewriteCost(sent: string, heard: string, largest = SIMILAR_CHANGE): number {
   if (sent === heard) return 0;
-  if (DIGIT.test(sent) !== DIGIT.test(heard)) return NUMBER_CHANGE;
+  const sentNumber = DIGIT.test(sent);
+  if (sentNumber !== DIGIT.test(heard)) return sentNumber ? NUMBER_TO_WORD_CHANGE : WORD_TO_NUMBER_CHANGE;
+  if (sent.replace(NOT_DIGITS, "") !== heard.replace(NOT_DIGITS, "")) return Number.POSITIVE_INFINITY;
   const change = letterChanges(sent, heard) / Math.max(sent.length, heard.length);
   return change <= largest ? change : Number.POSITIVE_INFINITY;
 }
 
-function joinedCost(one: Word, joined: readonly Word[]): number {
+function joinedCost(one: Word, joined: readonly Word[], numberChange: number): number {
   const oneIsNumber = DIGIT.test(one.spelling);
   if (oneIsNumber && joined.every((word) => !DIGIT.test(word.spelling)))
-    return NUMBER_CHANGE + (joined.length - 1) * NUMBER_WORD_CHANGE;
+    return numberChange + (joined.length - 1) * NUMBER_WORD_CHANGE;
   const spelling = joined.map((word) => word.spelling).join("");
   if (oneIsNumber !== DIGIT.test(spelling)) return Number.POSITIVE_INFINITY;
   return rewriteCost(one.spelling, spelling, SIMILAR_JOINED_CHANGE);
@@ -165,12 +169,14 @@ function costsByHeardWords(sent: readonly Word[], heard: readonly Word[]): numbe
           if (index >= count)
             best = Math.min(
               best,
-              cost(line - 1, index - count) + joinedCost(sentWord, heard.slice(index - count, index)),
+              cost(line - 1, index - count) +
+                joinedCost(sentWord, heard.slice(index - count, index), NUMBER_TO_WORD_CHANGE),
             );
           if (line >= count)
             best = Math.min(
               best,
-              cost(line - count, index - 1) + joinedCost(heardWord, sent.slice(line - count, line)),
+              cost(line - count, index - 1) +
+                joinedCost(heardWord, sent.slice(line - count, line), WORD_TO_NUMBER_CHANGE),
             );
         }
       }
@@ -190,14 +196,18 @@ export function withoutSentText(text: string, sentText: string): string {
   const heard = words.slice(same);
   const costs = costsByHeardWords(sentWords.slice(same), heard);
   let end = words[same - 1]?.end ?? 0;
+  let endBefore = end;
   let fewest = costs[0] ?? Number.POSITIVE_INFINITY;
   for (const [index, word] of heard.entries()) {
     const sameWord = word.spelling === lastSent.spelling ? SAME_LAST_WORD_BONUS : 0;
     const bonus = Math.max(sameWord, word.endsSentence && lastSent.endsSentence ? SENTENCE_END_BONUS : 0);
     const cost = (costs[index + 1] ?? Number.POSITIVE_INFINITY) - bonus;
-    if (cost >= fewest) continue;
-    fewest = cost;
-    end = word.end;
+    if (cost < fewest) {
+      const mayBeExtended = DIGIT.test(word.spelling) && !DIGIT.test(lastSent.spelling);
+      fewest = cost;
+      end = mayBeExtended ? endBefore : word.end;
+    }
+    endBefore = word.end;
   }
   return text.slice(end).replace(SENTENCE_REST, "");
 }
