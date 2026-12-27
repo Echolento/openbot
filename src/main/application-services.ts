@@ -4848,6 +4848,12 @@ export async function createApplicationServices({
       },
     },
     geminiLive,
+    spokenReplies: {
+      subscribe: (listener) => {
+        service.on("spokenReply", listener);
+        return () => service.off("spokenReply", listener);
+      },
+    },
     clientBrowser,
     clientComputer,
     voiceTranscription: {

@@ -506,6 +506,7 @@
     "test:workspace-only": "bun scripts/filesystem-smoke.ts --workspace-only",
     "test:provider-detection": "bun scripts/provider-detection-e2e.ts",
     "test:team-live": "electron scripts/team-webrtc-live-smoke-app",
+    "test:spoken-reply": "bun scripts/spoken-reply-e2e.ts && bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts --spoken",
     "test:voice-speech": "bun scripts/voice-speech-smoke.ts",
     "test:voice-transcription": "bun scripts/voice-transcription-smoke.ts",
     "test:remote-desktop-runtime": "bun scripts/remote-desktop-runtime-smoke.ts",

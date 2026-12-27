@@ -297,6 +297,7 @@ function PhoneVoiceCall({ request, online, source }: RunnerProps) {
     channel: source.channel,
     deliveries: source.deliveries,
     outboxMessages,
+    agent: request.target.kind === "agent" ? { serverId, agentId: id } : null,
     send: source.send,
   });
   useCallLifecycle(request, live, source.display);
