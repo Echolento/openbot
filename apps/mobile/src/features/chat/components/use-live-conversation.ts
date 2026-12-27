@@ -575,7 +575,11 @@ function createController({
 
   function stopLateWords(): void {
     const current = late;
-    if (!current || current.ending) return;
+    if (!current) return;
+    if (current.ending) {
+      if (muted) followWithoutLateWords(current);
+      return;
+    }
     if (current.timer) clearTimeout(current.timer);
     current.ending = true;
     quietStop = true;

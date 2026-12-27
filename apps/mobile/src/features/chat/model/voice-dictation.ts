@@ -78,8 +78,11 @@ export function serviceLanguage(chosen: string, languages: readonly string[]): s
   return languages.includes(code) ? code : chosen;
 }
 
-const WORD =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]+/gu;
+const UNSPACED =
+  "[\\p{Script_Extensions=Han}\\p{Script_Extensions=Hiragana}\\p{Script_Extensions=Katakana}\\p{Script=Thai}]";
+const LETTER = "[\\p{L}\\p{M}\\p{N}]";
+const WORD = new RegExp(`(?=${LETTER})${UNSPACED}|(?:(?!${UNSPACED})${LETTER})+`, "gu");
+const SENTENCE_REST = /^[\s.,;:!?…。、，！？；：·।'"’”\p{Pe}\p{Pf}]+/u;
 
 export function wordCount(text: string): number {
   return text.match(WORD)?.length ?? 0;
@@ -87,8 +90,8 @@ export function wordCount(text: string): number {
 
 export function withoutFirstWords(text: string, count: number): string {
   if (count === 0) return text;
-  const next = Array.from(text.matchAll(WORD))[count];
-  return next ? text.slice(next.index) : "";
+  const last = Array.from(text.matchAll(WORD))[count - 1];
+  return last ? text.slice(last.index + last[0].length).replace(SENTENCE_REST, "") : "";
 }
 
 export function pickRecognitionLocale(preferred: readonly string[], supported: readonly string[]): string {
