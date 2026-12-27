@@ -84,14 +84,52 @@ const LETTER = "[\\p{L}\\p{M}\\p{N}]";
 const WORD = new RegExp(`(?=${LETTER})${UNSPACED}|(?:(?!${UNSPACED})${LETTER})+`, "gu");
 const SENTENCE_REST = /^[\s.,;:!?…。、，！？；：·।'"’”\p{Pe}\p{Pf}]+/u;
 
-export function wordCount(text: string): number {
-  return text.match(WORD)?.length ?? 0;
+const SAME_LAST_WORD_BONUS = 1.5;
+
+const wordsOf = (text: string) =>
+  Array.from(text.matchAll(WORD), (match) => ({
+    spelling: match[0].toLowerCase(),
+    end: match.index + match[0].length,
+  }));
+const spellingOf = (words: readonly { spelling: string }[]) => words.map((word) => word.spelling).join("");
+
+function changesPerLength(sent: string, heard: string): number[] {
+  let row = Array.from({ length: heard.length + 1 }, (_, index) => index);
+  for (let line = 0; line < sent.length; line += 1) {
+    const next = [line + 1];
+    for (let index = 1; index <= heard.length; index += 1)
+      next.push(
+        Math.min(
+          (row[index] ?? 0) + 1,
+          (next[index - 1] ?? 0) + 1,
+          (row[index - 1] ?? 0) + (heard[index - 1] === sent[line] ? 0 : 1),
+        ),
+      );
+    row = next;
+  }
+  return row;
 }
 
-export function withoutFirstWords(text: string, count: number): string {
-  if (count === 0) return text;
-  const last = Array.from(text.matchAll(WORD))[count - 1];
-  return last ? text.slice(last.index + last[0].length).replace(SENTENCE_REST, "") : "";
+export function withoutSentText(text: string, sentText: string): string {
+  const sentWords = wordsOf(sentText);
+  const lastSent = sentWords.at(-1)?.spelling;
+  if (lastSent === undefined) return text;
+  const sent = spellingOf(sentWords);
+  const words = wordsOf(text);
+  const heard = spellingOf(words);
+  const changes = heard.startsWith(sent) ? null : changesPerLength(sent, heard);
+  let length = 0;
+  let end = 0;
+  let fewest = Number.POSITIVE_INFINITY;
+  for (const word of words) {
+    length += word.spelling.length;
+    const changed = changes?.[length] ?? Math.abs(length - sent.length);
+    const count = word.spelling === lastSent ? changed - SAME_LAST_WORD_BONUS : changed;
+    if (count > fewest) continue;
+    fewest = count;
+    end = word.end;
+  }
+  return text.slice(end).replace(SENTENCE_REST, "");
 }
 
 export function pickRecognitionLocale(preferred: readonly string[], supported: readonly string[]): string {

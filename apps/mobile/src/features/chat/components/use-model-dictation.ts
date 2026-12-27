@@ -36,8 +36,7 @@ import {
   microphoneUnavailableNotice,
   noWordsNotice,
   spokenText,
-  withoutFirstWords,
-  wordCount,
+  withoutSentText,
 } from "../model/voice-dictation";
 import type { VoiceDictation } from "./use-voice-dictation";
 
@@ -111,7 +110,7 @@ interface CaptureSession {
   spokeAt: number | null;
   early: { spokeAt: number; text: Promise<string> } | null;
   earlyCount: number;
-  droppedWords: number;
+  sentText: string;
   wasSplit: boolean;
   fullSpoken: string;
   abort: AbortController;
@@ -291,7 +290,7 @@ export function useModelDictation({
 
   const showText = useCallback((current: CaptureSession, full: string, settled?: boolean) => {
     current.fullSpoken = full;
-    const spoken = withoutFirstWords(full, current.droppedWords);
+    const spoken = withoutSentText(full, current.sentText);
     current.heard ||= spoken.length > 0;
     current.spoken = spoken;
     onDraftRef.current(dictationDraft(current.base, spoken), settled);
@@ -457,7 +456,7 @@ export function useModelDictation({
         spokeAt: null,
         early: null,
         earlyCount: 0,
-        droppedWords: 0,
+        sentText: "",
         wasSplit: false,
         fullSpoken: "",
         abort: new AbortController(),
@@ -605,8 +604,7 @@ export function useModelDictation({
     const current = session.current;
     if (owner !== id || !current?.native || phaseRef.current !== "listening") return false;
     current.wasSplit = true;
-    if (current.engine === "elevenlabs" || current.engine === "speech")
-      current.droppedWords = wordCount(current.fullSpoken);
+    if (current.engine === "elevenlabs" || current.engine === "speech") current.sentText = current.fullSpoken;
     else if (current.recording) {
       current.recording = [];
       current.early = null;

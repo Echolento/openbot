@@ -38,8 +38,7 @@ import {
   recognizerLanguage,
   retriesWithSystemService,
   spokenText,
-  withoutFirstWords,
-  wordCount,
+  withoutSentText,
 } from "../model/voice-dictation";
 import {
   type ModelRecognition,
@@ -57,7 +56,7 @@ type StartOptions = Parameters<Recognizer["start"]>[0];
 interface DictationSession {
   base: string;
   transcript: DictationTranscript;
-  droppedWords: number;
+  sentText: string;
   options: StartOptions | null;
   native: boolean;
   heard: boolean;
@@ -257,7 +256,7 @@ function useSystemDictation({
         }
         if (isIOS && isRepeatedFinal(current.transcript, result)) return;
         current.transcript = applyDictationResult(current.transcript, result);
-        const spoken = withoutFirstWords(spokenText(current.transcript), current.droppedWords);
+        const spoken = withoutSentText(spokenText(current.transcript), current.sentText);
         onDraftRef.current(dictationDraft(current.base, spoken));
       }),
       speechRecognition.addListener("error", (event) => {
@@ -322,7 +321,7 @@ function useSystemDictation({
       const current: DictationSession = {
         base,
         transcript: emptyDictationTranscript,
-        droppedWords: 0,
+        sentText: "",
         options: null,
         native: false,
         heard: false,
@@ -377,7 +376,7 @@ function useSystemDictation({
   const split = useCallback((): boolean => {
     const current = session.current;
     if (owner !== id || !current?.native || phaseRef.current !== "listening") return false;
-    current.droppedWords = wordCount(spokenText(current.transcript));
+    current.sentText = spokenText(current.transcript);
     return true;
   }, [id]);
 
