@@ -429,13 +429,14 @@ private fun overlayGeometry(
       Rect(left, max(0, centerY - fallbackSize / 2), left + fallbackSize, max(fallbackSize, centerY + fallbackSize / 2))
     }
   val cutoutCenterX = rect.left + rect.width() / 2f
-  val cutoutCenterY = rect.top + rect.height() / 2f
   val compactHeight = CompactIsland.pillHeight(context, rect.height().toFloat())
   val compactWidth = CompactIsland.pillWidth(context, props, strings, done, rect.width().toFloat())
   val statusBottom = max(statusHeight, statusInset)
-  // Draw the closed pill around the camera cutout, like the laptop notch island. The compact
-  // window extends an invisible touch area below the status bar where touches reach the overlay.
-  val pillTop = max(0, (cutoutCenterY - compactHeight / 2f).roundToInt())
+  // Keep the closed pill below the notification icons and clock: its top edge overlaps the
+  // bottom of the status bar by 1dp (about 4 px on the S23 Ultra). The compact window extends
+  // an invisible touch area below the status bar where touches reach the overlay.
+  val statusOverlap = dp(1f)
+  val pillTop = max(0, statusBottom - statusOverlap)
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)
