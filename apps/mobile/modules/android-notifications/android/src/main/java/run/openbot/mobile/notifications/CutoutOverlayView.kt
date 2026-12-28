@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -104,6 +105,7 @@ internal class CutoutOverlayView(
   private var avatar: Bitmap? = null
   private var strings = CutoutOverlayStrings()
   private var spinner = false
+  private val rowAvatars = mutableMapOf<String, Bitmap?>()
 
   init {
     isFocusable = true
@@ -315,6 +317,15 @@ internal class CutoutOverlayView(
     }
   }
 
+  private fun rowAvatar(name: String): Bitmap? {
+    if (name.isEmpty() || name.contains('/') || name == "..") return null
+    if (rowAvatars.containsKey(name)) return rowAvatars[name]
+    val file = File(File(context.filesDir, LiveUpdates.AVATAR_FOLDER), name)
+    val bitmap = if (file.isFile) NotificationAvatars.decode(file.path) else null
+    rowAvatars[name] = bitmap
+    return bitmap
+  }
+
   private fun drawRows(
     canvas: Canvas,
     geometry: CutoutOverlayGeometry,
@@ -340,8 +351,18 @@ internal class CutoutOverlayView(
     for (index in 0 until count) {
       val item = rows.optJSONObject(index) ?: continue
       val centerY = rowTop + dp(10f)
-      fillPaint.color = if (agents) colors.text else colors.text
-      canvas.drawCircle(dp(22f), centerY, dp(3.5f), fillPaint)
+      val rowAvatar = rowAvatar(item.optString("avatar"))
+      val nameX: Float
+      if (rowAvatar != null) {
+        val size = dp(18f)
+        val left = dp(13f)
+        canvas.drawBitmap(rowAvatar, null, RectF(left, centerY - size / 2f, left + size, centerY + size / 2f), avatarPaint)
+        nameX = dp(36f)
+      } else {
+        fillPaint.color = colors.text
+        canvas.drawCircle(dp(22f), centerY, dp(3.5f), fillPaint)
+        nameX = dp(32f)
+      }
 
       val rawName = cleanText(item.optString("name"))
       val rawText =
@@ -354,7 +375,6 @@ internal class CutoutOverlayView(
       rowPaint.color = TEXT_WHITE
       rowPaint.textSize = sp(12f)
       rowPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-      val nameX = dp(32f)
       val nameMax = dp(96f)
       val name = ellipsize(rawName, rowPaint, nameMax)
       val nameBaseline = centerY - (rowPaint.fontMetrics.ascent + rowPaint.fontMetrics.descent) / 2f
