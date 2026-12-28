@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.SystemClock
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -55,29 +56,109 @@ internal data class CutoutOverlayGeometry(
   val expandedContentTop: Int,
 )
 
-private const val TEXT_WHITE = -0x1
-private const val TEXT_MUTED = -0x47000001
-private const val WORKING_TEXT = -0x3c3301
-private const val WORKING_BG = 0x526960F1
-private const val MESSAGE_TEXT = -0x382401
-private const val MESSAGE_BG = 0x47007CF7
-private const val WAITING_TEXT = -0x3b9d
-private const val WAITING_BG = 0x3DFF9412
-private const val DONE_TEXT = -0x911860
-private const val DONE_BG = 0x3831CF76
-private const val FAILED_TEXT = -0x4b55
-private const val FAILED_BG = 0x3DFF453A
+internal const val TEXT_WHITE = -0x1
+internal const val TEXT_MUTED = -0x47000001
+private const val WORKING_TEXT = -0xce308a
+private const val WORKING_BG = 0x1F31CF76
+private const val MESSAGE_TEXT = -0x6e3701
+private const val MESSAGE_BG = 0x2974B9FF
+private const val QUESTION_TEXT = -0x742118
+private const val QUESTION_BG = 0x296BC7D9
+private const val APPROVAL_TEXT = -0x6bee
+private const val APPROVAL_BG = 0x2EFF9412
+private const val TAKEOVER_TEXT = -0xbd5f01
+private const val TAKEOVER_BG = 0x29007CF7
+private const val DONE_TEXT = -0xce308a
+private const val DONE_BG = 0x1F31CF76
+private const val FAILED_TEXT = -0x2d0c5
+private const val FAILED_BG = 0x29FD2F3B
 
-private data class OverlayColors(val text: Int, val bg: Int)
+internal data class OverlayColors(val text: Int, val bg: Int)
 
-private fun colorsFor(mode: String, done: Boolean): OverlayColors =
+internal fun colorsFor(mode: String, done: Boolean): OverlayColors =
   when {
     done -> OverlayColors(DONE_TEXT, DONE_BG)
     mode == "message" -> OverlayColors(MESSAGE_TEXT, MESSAGE_BG)
-    mode == "question" || mode == "approval" || mode == "takeover" -> OverlayColors(WAITING_TEXT, WAITING_BG)
+    mode == "question" -> OverlayColors(QUESTION_TEXT, QUESTION_BG)
+    mode == "approval" -> OverlayColors(APPROVAL_TEXT, APPROVAL_BG)
+    mode == "takeover" -> OverlayColors(TAKEOVER_TEXT, TAKEOVER_BG)
     mode == "failed" -> OverlayColors(FAILED_TEXT, FAILED_BG)
     else -> OverlayColors(WORKING_TEXT, WORKING_BG)
   }
+
+internal fun overlaySemibold(): Typeface =
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    Typeface.create("sans-serif", 600, false)
+  } else {
+    Typeface.create("sans-serif-medium", Typeface.NORMAL)
+  }
+
+/** Measurements and strings shared by the closed overlay pill and its window layout. */
+internal object CompactIsland {
+  const val EDGE_PADDING_DP = 12f
+  const val PILL_HEIGHT_DP = 32f
+  const val AVATAR_DP = 20f
+  const val AVATAR_STEP_DP = 14f
+  const val AVATAR_GAP_DP = 6f
+  const val NAME_MAX_WIDTH_DP = 72f
+  const val NAME_TEXT_SP = 13f
+  const val BADGE_HEIGHT_DP = 22f
+  const val BADGE_ICON_DP = 12f
+  const val BADGE_ICON_LEFT_DP = 6f
+  const val BADGE_GAP_DP = 4f
+  const val BADGE_RIGHT_DP = 8f
+  const val BADGE_TEXT_SP = 13f
+  const val BADGE_CHROME_DP = BADGE_ICON_LEFT_DP + BADGE_ICON_DP + BADGE_GAP_DP + BADGE_RIGHT_DP
+
+  fun dp(context: Context, value: Float): Float = value * context.resources.displayMetrics.density
+
+  fun sp(context: Context, value: Float): Float = value * context.resources.displayMetrics.scaledDensity
+
+  fun badgeText(props: JSONObject, strings: CutoutOverlayStrings, done: Boolean): String =
+    if (done) strings.done else props.optString("label").ifBlank { "Working" }
+
+  fun badgeWidth(context: Context, text: String): Float {
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      textSize = sp(context, BADGE_TEXT_SP)
+      typeface = overlaySemibold()
+    }
+    return paint.measureText(text) + dp(context, BADGE_CHROME_DP)
+  }
+
+  fun pillHeight(context: Context, cutoutHeightPx: Float): Int =
+    max(dp(context, PILL_HEIGHT_DP).roundToInt(), cutoutHeightPx.roundToInt() + dp(context, 2f).roundToInt())
+
+  fun leadingWidth(context: Context, props: JSONObject): Float {
+    val mode = props.optString("mode")
+    val rows = props.optJSONArray("rows")
+    val count = if (mode == "working" && rows != null) min(rows.length(), 3) else 0
+    if (count > 1) {
+      return dp(context, AVATAR_DP + (count - 1) * AVATAR_STEP_DP)
+    }
+    val name = props.optString("agentName").ifBlank { props.optString("title") }
+    if (name.isBlank()) return dp(context, AVATAR_DP)
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      textSize = sp(context, NAME_TEXT_SP)
+      typeface = overlaySemibold()
+    }
+    val nameWidth = min(paint.measureText(name), dp(context, NAME_MAX_WIDTH_DP))
+    return dp(context, AVATAR_DP + AVATAR_GAP_DP) + nameWidth
+  }
+
+  fun pillWidth(
+    context: Context,
+    props: JSONObject,
+    strings: CutoutOverlayStrings,
+    done: Boolean,
+    cutoutWidthPx: Float,
+  ): Int {
+    val leading = dp(context, EDGE_PADDING_DP) + leadingWidth(context, props)
+    val trailing = dp(context, EDGE_PADDING_DP) + badgeWidth(context, badgeText(props, strings, done))
+    val side = max(leading, trailing)
+    val minimum = dp(context, 192f)
+    return max(minimum, cutoutWidthPx + side * 2f).roundToInt()
+  }
+}
 
 internal class CutoutOverlayView(
   context: Context,
@@ -152,82 +233,175 @@ internal class CutoutOverlayView(
 
   private fun drawCompact(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
     val pillHeight = geometry.compactHeight.toFloat()
-    drawRoundBackground(canvas, geometry.compactWidth, geometry.compactHeight, pillHeight / 2f)
-    val slot = dp(24f)
-    val slotTop = (pillHeight - slot) / 2f
+    val pillWidth = geometry.compactWidth.toFloat()
+    val radius = pillHeight / 2f
+    drawRoundBackground(canvas, geometry.compactWidth, geometry.compactHeight, radius)
+    val centerY = pillHeight / 2f
     val mode = props.optString("mode")
     val rows = props.optJSONArray("rows")
     val workingCount = if (!done && mode == "working" && rows != null) min(rows.length(), 3) else 0
-    var drewStack = false
+    val left = dp(CompactIsland.EDGE_PADDING_DP)
+    var nameLeft: Float? = null
     if (workingCount > 1) {
-      val size = dp(18f)
-      val step = dp(13f)
-      val top = (pillHeight - size) / 2f
-      var drawn = 0
+      val avatarSize = dp(CompactIsland.AVATAR_DP)
+      val step = dp(CompactIsland.AVATAR_STEP_DP)
       for (index in 0 until workingCount) {
         val item = rows?.optJSONObject(index) ?: continue
         val bitmap = avatarBitmap(item.optString("avatar")) ?: continue
-        val left = geometry.stackLeft.toFloat() + step * drawn
-        canvas.drawBitmap(bitmap, null, RectF(left, top, left + size, top + size), avatarPaint)
-        drawn += 1
+        val cx = left + avatarSize / 2f + step * index
+        drawAvatarCircle(canvas, bitmap, cx, centerY, avatarSize)
       }
-      drewStack = drawn > 0
+    } else {
+      val avatarSize = dp(CompactIsland.AVATAR_DP)
+      val cx = left + avatarSize / 2f
+      drawAvatarCircle(canvas, avatar, cx, centerY, avatarSize)
+      nameLeft = left + avatarSize + dp(CompactIsland.AVATAR_GAP_DP)
     }
-    if (!drewStack) {
-      avatar?.let { bitmap ->
-        val left = geometry.compactAvatarLeft.toFloat()
-        canvas.drawBitmap(bitmap, null, RectF(left, slotTop, left + slot, slotTop + slot), avatarPaint)
-      }
-    }
-    val glyphCenterX = geometry.compactGlyphLeft + slot / 2f
-    val glyphCenterY = slotTop + slot / 2f
-    if (done) {
-      drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, "", colorsFor("", true), true)
-      return
-    }
-    val compact = props.optString("compact")
-    val count = compact.toIntOrNull()
-    val colors = colorsFor(mode, false)
-    when {
-      mode == "working" -> drawSpinner(canvas, glyphCenterX, glyphCenterY, colors.text)
-      mode == "message" -> drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, (count ?: 1).toString(), colors, false)
-      mode == "question" -> drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, "?", colors, false)
-      mode == "approval" || mode == "takeover" -> drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, "!", colors, false)
-      mode == "failed" -> drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, "!", colors, false)
-      else -> drawSpinner(canvas, glyphCenterX, glyphCenterY, colors.text)
-    }
-  }
 
-  private fun drawBadgeCircle(canvas: Canvas, cx: Float, cy: Float, text: String, colors: OverlayColors, check: Boolean) {
-    val radius = dp(10f)
+    val colors = colorsFor(mode, done)
+    val badgeText = CompactIsland.badgeText(props, strings, done)
+    val badgeWidth = CompactIsland.badgeWidth(context, badgeText)
+    val badgeHeight = dp(CompactIsland.BADGE_HEIGHT_DP)
+    val badgeLeft = pillWidth - dp(CompactIsland.EDGE_PADDING_DP) - badgeWidth
+    val badgeTop = (pillHeight - badgeHeight) / 2f
     fillPaint.color = colors.bg
-    canvas.drawCircle(cx, cy, radius, fillPaint)
-    if (check) {
-      strokePaint.color = colors.text
-      strokePaint.strokeWidth = dp(2.2f)
-      val path = Path().apply {
-        moveTo(cx - dp(5f), cy + dp(0.5f))
-        lineTo(cx - dp(1.5f), cy + dp(4f))
-        lineTo(cx + dp(5.5f), cy - dp(4f))
+    canvas.drawRoundRect(
+      badgeLeft,
+      badgeTop,
+      badgeLeft + badgeWidth,
+      badgeTop + badgeHeight,
+      badgeHeight / 2f,
+      badgeHeight / 2f,
+      fillPaint,
+    )
+    val iconSize = dp(CompactIsland.BADGE_ICON_DP)
+    val iconCx = badgeLeft + dp(CompactIsland.BADGE_ICON_LEFT_DP) + iconSize / 2f
+    if (done) {
+      drawCheckIcon(canvas, iconCx, centerY, iconSize, colors.text)
+    } else {
+      when (mode) {
+        "working" -> drawCompactSpinner(canvas, iconCx, centerY, colors)
+        "message" -> drawMessageIcon(canvas, iconCx, centerY, iconSize, colors.text, question = false)
+        "question" -> drawMessageIcon(canvas, iconCx, centerY, iconSize, colors.text, question = true)
+        "approval" -> drawCheckIcon(canvas, iconCx, centerY, iconSize, colors.text)
+        "takeover" -> drawMonitorIcon(canvas, iconCx, centerY, iconSize, colors.text)
+        "failed" -> drawOctagonXIcon(canvas, iconCx, centerY, iconSize, colors.text)
+        else -> drawCompactSpinner(canvas, iconCx, centerY, colors)
       }
-      canvas.drawPath(path, strokePaint)
-      return
     }
-    glyphPaint.color = colors.text
-    glyphPaint.textAlign = Paint.Align.CENTER
-    glyphPaint.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-    glyphPaint.textSize = if (text.length > 1) sp(10f) else sp(13f)
-    val baseline = cy - (glyphPaint.fontMetrics.ascent + glyphPaint.fontMetrics.descent) / 2f
-    canvas.drawText(text, cx, baseline, glyphPaint)
+    badgePaint.color = colors.text
+    badgePaint.textSize = sp(CompactIsland.BADGE_TEXT_SP)
+    badgePaint.typeface = overlaySemibold()
+    badgePaint.textAlign = Paint.Align.LEFT
+    val textX = badgeLeft + dp(CompactIsland.BADGE_ICON_LEFT_DP + CompactIsland.BADGE_ICON_DP + CompactIsland.BADGE_GAP_DP)
+    val textBaseline = centerY - (badgePaint.fontMetrics.ascent + badgePaint.fontMetrics.descent) / 2f
+    canvas.drawText(badgeText, textX, textBaseline, badgePaint)
+
+    val name = props.optString("agentName").ifBlank { props.optString("title") }
+    if (nameLeft != null && name.isNotBlank()) {
+      namePaint.color = TEXT_WHITE
+      namePaint.textSize = sp(CompactIsland.NAME_TEXT_SP)
+      namePaint.typeface = overlaySemibold()
+      namePaint.textAlign = Paint.Align.LEFT
+      val maxWidth = dp(CompactIsland.NAME_MAX_WIDTH_DP)
+      val nameText = ellipsize(name, namePaint, maxWidth)
+      val nameBaseline = centerY - (namePaint.fontMetrics.ascent + namePaint.fontMetrics.descent) / 2f
+      canvas.drawText(nameText, 0, nameText.length, nameLeft, nameBaseline, namePaint)
+    }
   }
 
-  private fun drawSpinner(canvas: Canvas, cx: Float, cy: Float, color: Int) {
-    strokePaint.color = color
-    strokePaint.strokeWidth = dp(2f)
-    val radius = dp(7.5f)
+  private fun drawAvatarCircle(canvas: Canvas, bitmap: Bitmap?, cx: Float, cy: Float, size: Float) {
+    val radius = size / 2f
+    fillPaint.color = Color.BLACK
+    canvas.drawCircle(cx, cy, radius, fillPaint)
+    if (bitmap == null) {
+      fillPaint.color = 0xFF2A2A2E.toInt()
+      canvas.drawCircle(cx, cy, max(0f, radius - dp(1f)), fillPaint)
+      return
+    }
+    val inner = max(0f, radius - dp(1f))
+    val clip = Path().apply { addCircle(cx, cy, inner, Path.Direction.CW) }
+    canvas.save()
+    canvas.clipPath(clip)
+    canvas.drawBitmap(bitmap, null, RectF(cx - radius, cy - radius, cx + radius, cy + radius), avatarPaint)
+    canvas.restore()
+  }
+
+  private fun drawCompactSpinner(canvas: Canvas, cx: Float, cy: Float, colors: OverlayColors) {
+    val radius = dp(5.2f)
     val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+    strokePaint.strokeWidth = dp(1.5f)
+    strokePaint.color = 0x1F31CF76
+    canvas.drawCircle(cx, cy, radius, strokePaint)
+    strokePaint.color = colors.text
     val start = (SystemClock.uptimeMillis() % 1100L) / 1100f * 360f
     canvas.drawArc(rect, start, 270f, false, strokePaint)
+  }
+
+  private fun drawCheckIcon(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+    val unit = size / 12f
+    strokePaint.color = color
+    strokePaint.strokeWidth = dp(1.6f)
+    val path = Path().apply {
+      moveTo(cx - 4.2f * unit, cy + 0.2f * unit)
+      lineTo(cx - 1.2f * unit, cy + 3.2f * unit)
+      lineTo(cx + 4.4f * unit, cy - 3.1f * unit)
+    }
+    canvas.drawPath(path, strokePaint)
+  }
+
+  private fun drawMessageIcon(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int, question: Boolean) {
+    val unit = size / 12f
+    strokePaint.color = color
+    strokePaint.strokeWidth = dp(1.35f)
+    val r = 4.4f * unit
+    val bubbleCy = cy - 0.4f * unit
+    val path = Path().apply {
+      addCircle(cx, bubbleCy, r, Path.Direction.CW)
+    }
+    canvas.drawPath(path, strokePaint)
+    val tail = Path().apply {
+      moveTo(cx - 3.4f * unit, bubbleCy + 3.0f * unit)
+      lineTo(cx - 4.0f * unit, bubbleCy + 5.2f * unit)
+      lineTo(cx - 1.4f * unit, bubbleCy + 4.1f * unit)
+    }
+    canvas.drawPath(tail, strokePaint)
+    if (question) {
+      glyphPaint.color = color
+      glyphPaint.textAlign = Paint.Align.CENTER
+      glyphPaint.typeface = overlaySemibold()
+      glyphPaint.textSize = sp(7.5f)
+      val baseline = bubbleCy - (glyphPaint.fontMetrics.ascent + glyphPaint.fontMetrics.descent) / 2f
+      canvas.drawText("?", cx, baseline, glyphPaint)
+    }
+  }
+
+  private fun drawMonitorIcon(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+    val unit = size / 12f
+    strokePaint.color = color
+    strokePaint.strokeWidth = dp(1.35f)
+    val rect = RectF(cx - 5f * unit, cy - 4.2f * unit, cx + 5f * unit, cy + 2.4f * unit)
+    canvas.drawRoundRect(rect, 1.2f * unit, 1.2f * unit, strokePaint)
+    canvas.drawLine(cx, cy + 2.4f * unit, cx, cy + 4.4f * unit, strokePaint)
+    canvas.drawLine(cx - 3f * unit, cy + 4.6f * unit, cx + 3f * unit, cy + 4.6f * unit, strokePaint)
+  }
+
+  private fun drawOctagonXIcon(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+    val radius = size * 5.2f / 12f
+    strokePaint.color = color
+    strokePaint.strokeWidth = dp(1.35f)
+    val path = Path()
+    for (index in 0 until 8) {
+      val angle = Math.toRadians((22.5 + 45.0 * index))
+      val x = cx + (radius * kotlin.math.cos(angle)).toFloat()
+      val y = cy + (radius * kotlin.math.sin(angle)).toFloat()
+      if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    canvas.drawPath(path, strokePaint)
+    val arm = size * 2.1f / 12f
+    canvas.drawLine(cx - arm, cy - arm, cx + arm, cy + arm, strokePaint)
+    canvas.drawLine(cx + arm, cy - arm, cx - arm, cy + arm, strokePaint)
   }
 
   private fun drawExpanded(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {

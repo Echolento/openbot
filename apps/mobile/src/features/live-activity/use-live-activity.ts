@@ -973,6 +973,7 @@ function unreadableProps(t: MobileTranslate): AgentLiveActivityProps {
     symbol: "sparkles",
     tint: "#8E8E93",
     title: t("mobile.liveActivity.appName"),
+    agentName: "",
     detail: t("mobile.liveActivity.stale.detail"),
     compact: "",
     compactTint: "#8E8E93",

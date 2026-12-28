@@ -18,6 +18,7 @@ export interface AgentLiveActivityProps {
   symbol: AgentLiveActivitySymbol;
   tint: string;
   title: string;
+  agentName: string;
   detail: string;
   compact: string;
   compactTint: string;
@@ -191,6 +192,7 @@ function liveActivityContent(
         symbol: "sparkles",
         tint: first ? agentColor(first.agent) : "#8E8E93",
         title: first ? limit(first.agent.name, TITLE_LIMIT) : t("mobile.liveActivity.appName"),
+        agentName: first ? limit(first.agent.name, TITLE_LIMIT) : "",
         detail: first ? agentText(first.task, DETAIL_LEAD, DETAIL_LIMIT) : "",
         compact:
           presentation.working.length > 1
@@ -211,6 +213,7 @@ function liveActivityContent(
         symbol: "message.fill",
         tint: "#0A84FF",
         title: limit(presentation.message.agent.name, TITLE_LIMIT),
+        agentName: limit(presentation.message.agent.name, TITLE_LIMIT),
         detail: agentText(presentation.message.text, DETAIL_LEAD, DETAIL_LIMIT),
         compact: String(presentation.unreadCount),
         compactTint: agentColor(presentation.message.agent),
@@ -226,6 +229,7 @@ function liveActivityContent(
         symbol: "questionmark.bubble.fill",
         tint: "#0A84FF",
         title: plain(presentation.item.title, TITLE_LIMIT),
+        agentName: limit(presentation.item.agent.name, TITLE_LIMIT),
         detail: agentText(
           presentation.item.detail ??
             t("mobile.liveActivity.question.fallback", { name: presentation.item.agent.name }),
@@ -247,6 +251,7 @@ function liveActivityContent(
         symbol: "checkmark.shield.fill",
         tint: "#FF9F0A",
         title: plain(presentation.item.title, TITLE_LIMIT),
+        agentName: limit(presentation.item.agent.name, TITLE_LIMIT),
         detail: command
           ? plain(command, APPROVAL_COMMAND_LIMIT)
           : agentText(
@@ -269,6 +274,7 @@ function liveActivityContent(
         symbol: "macwindow",
         tint: "#FF9F0A",
         title: plain(presentation.item.title, TITLE_LIMIT),
+        agentName: limit(presentation.item.agent.name, TITLE_LIMIT),
         detail: agentText(
           presentation.item.detail ?? t("mobile.liveActivity.takeover.fallback"),
           DETAIL_LEAD,
@@ -291,6 +297,7 @@ function liveActivityContent(
           t("mobile.liveActivity.failed.title", { name: presentation.item.agent.name, title: presentation.item.title }),
           TITLE_LIMIT,
         ),
+        agentName: limit(presentation.item.agent.name, TITLE_LIMIT),
         detail: plain(presentation.item.detail ?? t("mobile.liveActivity.failed.fallback"), DETAIL_LIMIT),
         compact: t("mobile.liveActivity.badge.failed"),
         compactTint: "#FF453A",
