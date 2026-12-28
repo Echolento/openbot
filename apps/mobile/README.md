@@ -1321,11 +1321,11 @@ other files stay for the next store version. See
    The workflow also reads the repository variable `CLOUDFLARE_ACCOUNT_ID`.
 4. The release workflows make the `mobile-build/` tags. No tag rule may stop GitHub Actions from
    making them.
-5. `release-mobile.yml` moves the branches `mobile-release-source/ios` and
-   `mobile-release-source/android` to the release commit before the builds. Do not delete them, and
-   let GitHub Actions move them. The workflow token cannot make a tag or a release on a commit with a
-   version of a workflow file that no branch has (403, `Resource not accessible by integration`).
-   `main` can lose that version during a build.
+5. `release-mobile.yml` makes the branch `mobile-release-source/<run ID>` on the release commit before
+   the builds. The workflow token cannot make a tag or a release on a commit with a version of a
+   workflow file that no branch has (403, `Resource not accessible by integration`), and `main` can
+   lose that version at any time. Delete the branch only when the run needs no rerun and its Android
+   APK is public or its version is skipped.
 
 The signing key pair comes from `expo-updates codesigning:generate`. The certificate
 `certs/certificate.pem` is public and in each binary; it is valid until November 2046. The private

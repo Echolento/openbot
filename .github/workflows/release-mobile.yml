@@ -110,20 +110,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Move the source branch of each platform to the release commit
+      - name: Make the source branch of this run
         env:
           GH_TOKEN: ${{ github.token }}
-          PLATFORMS: ${{ inputs.platform == 'both' && 'ios android' || inputs.platform }}
+          BRANCH: mobile-release-source/${{ github.run_id }}
         run: |
-          for platform in $PLATFORMS; do
-            branch="mobile-release-source/$platform"
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent; then
-              gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" -f sha="$GITHUB_SHA" -F force=true --silent
-            else
-              gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" --silent
-            fi
-            echo "$branch is at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
-          done
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --silent ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$GITHUB_SHA" --silent
+          echo "$BRANCH is at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
   source:
     name: Lint, types and unit checks
