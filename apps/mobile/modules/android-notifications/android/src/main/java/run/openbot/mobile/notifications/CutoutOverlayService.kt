@@ -193,25 +193,20 @@ class CutoutOverlayService : Service() {
     cancelAutoCollapse()
     val runnable = Runnable {
       autoCollapseRunnable = null
-      if (done) {
-        expanded = false
-        showOrUpdate()
-      } else {
-        expanded = false
-        showOrUpdate()
-      }
+      expanded = false
+      showOrUpdate()
     }
     autoCollapseRunnable = runnable
     handler.postDelayed(runnable, delayMs)
   }
 
   private fun cancelAutoCollapse() {
-    autoCollapseRunnable?.let(handler::removeCallbacks)
+    autoCollapseRunnable?.let { handler.removeCallbacks(it) }
     autoCollapseRunnable = null
   }
 
   private fun cancelHide() {
-    hideRunnable?.let(handler::removeCallbacks)
+    hideRunnable?.let { handler.removeCallbacks(it) }
     hideRunnable = null
   }
 
