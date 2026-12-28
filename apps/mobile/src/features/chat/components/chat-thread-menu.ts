@@ -2,8 +2,10 @@ import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import type { AgentTask, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
 import { useCallback, useMemo } from "react";
+import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { useAgentThreadReads } from "@/features/chat/components/use-agent-thread-reads";
 import { useOpenAgentTaskList } from "@/features/chat/components/use-open-agent-tasks";
+import { rememberAgentLocation } from "@/features/chat/model/agent-chat-location";
 import { useHeldOrder, useOrderVisit } from "@/features/workspace/components/use-held-order";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { inHeldOrder } from "@/features/workspace/model/held-order";
@@ -46,6 +48,7 @@ export function useChatThreadMenu(
   activeId: string,
 ): ChatThreadMenu | undefined {
   const { t } = useText();
+  const { session } = useMobileSession();
   const supported = useMobileWorkspaceSelector((current) => current.canUseTasks(agent.serverId));
   const { tasks: newestTasks, settled } = useOpenAgentTaskList(agent.serverId, agent.id);
   const extendOrder = useCallback(
@@ -105,6 +108,7 @@ export function useChatThreadMenu(
     const onPressAction = (id: string) => {
       void haptics.selection();
       if (id === MAIN_THREAD_ID) {
+        if (session) rememberAgentLocation(session.apiUrl, session.user.id, agent.serverId, agent.id, null);
         if (inThread)
           router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId: agent.id, serverId: agent.serverId } });
       } else if (id === DRAFT_THREAD_ID) openThread(DRAFT_THREAD_ID);
@@ -119,5 +123,5 @@ export function useChatThreadMenu(
     };
     const attention = tasks.filter((task) => task.id !== activeId && unread(task.id)).length;
     return { actions, onPressAction, attention, color: agentColor, inThread, threadCount: tasks.length };
-  }, [supported, tasks, reads, agentColor, activeId, agent.id, agent.serverId, t]);
+  }, [supported, tasks, reads, agentColor, activeId, agent.id, agent.serverId, t, session]);
 }

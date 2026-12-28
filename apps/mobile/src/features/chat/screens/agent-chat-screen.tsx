@@ -1,12 +1,15 @@
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { MobileChatView } from "@/features/chat/components/agent-chat-view";
 import { firstParam } from "@/features/chat/components/use-conversation-message";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
+import { useOpenAgentTaskList } from "@/features/chat/components/use-open-agent-tasks";
+import { lastAgentThread, rememberAgentLocation } from "@/features/chat/model/agent-chat-location";
 import { noteChatOpened } from "@/features/quick-actions/model/recent-agents";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { findChatAgent, sameAgentApartFromMessage } from "@/features/workspace/model/directory-agents";
@@ -19,6 +22,8 @@ import { ArrowLeft } from "@/shared/ui/icons";
 export function AgentChatScreen() {
   const { t } = useText();
   const leaveChat = useLeaveChat();
+  const { session } = useMobileSession();
+  const isFocused = useIsFocused();
 
   const { agentId, serverId, messageId, focusAt } = useLocalSearchParams<{
     agentId: string;
@@ -42,7 +47,70 @@ export function AgentChatScreen() {
     }, [openedAgentId]),
   );
 
-  if (agent) {
+  const agentKey = agent ? `${agent.serverId}:${agent.id}` : null;
+  const agentServerId = agent?.serverId ?? "";
+  const agentIdValue = agent?.id ?? "";
+  const { tasks, settled, known } = useOpenAgentTaskList(agentServerId, agentIdValue);
+  const explicitTarget = Boolean(resolvedMessageId || focusAt);
+  const rememberedThread =
+    agent && session && !explicitTarget
+      ? lastAgentThread(session.apiUrl, session.user.id, agent.serverId, agent.id)
+      : null;
+  const rememberedExists = rememberedThread !== null && tasks.some((task) => task.id === rememberedThread);
+  const [resolvedKey, setResolvedKey] = useState<string | null>(null);
+  const redirectedKey = useRef<string | null>(null);
+  const apiUrl = session?.apiUrl ?? null;
+  const userId = session?.user.id ?? null;
+
+  // On a fresh open, go back to the thread this agent was last on. Returning from a thread to the
+  // main chat (same mounted screen) keeps the main chat instead of bouncing back to the thread.
+  useEffect(() => {
+    if (!isFocused || !agent || apiUrl === null || userId === null || agentKey === null) return;
+    if (resolvedKey === agentKey) return;
+    if (explicitTarget || rememberedThread === null) {
+      setResolvedKey(agentKey);
+      return;
+    }
+    if (!settled) return;
+    if (rememberedExists) {
+      redirectedKey.current = agentKey;
+      setResolvedKey(agentKey);
+      router.replace({
+        pathname: "/task/[taskId]",
+        params: { serverId: agent.serverId, agentId: agent.id, taskId: rememberedThread },
+      });
+      return;
+    }
+    if (known) rememberAgentLocation(apiUrl, userId, agent.serverId, agent.id, null);
+    setResolvedKey(agentKey);
+  }, [
+    isFocused,
+    agent,
+    apiUrl,
+    userId,
+    agentKey,
+    resolvedKey,
+    explicitTarget,
+    rememberedThread,
+    rememberedExists,
+    settled,
+    known,
+  ]);
+
+  // Once this screen actually settles on the main chat, that is the agent's latest location.
+  useEffect(() => {
+    if (!isFocused || !agent || apiUrl === null || userId === null || agentKey === null) return;
+    if (explicitTarget || resolvedKey !== agentKey || redirectedKey.current === agentKey) return;
+    rememberAgentLocation(apiUrl, userId, agent.serverId, agent.id, null);
+  }, [isFocused, agent, apiUrl, userId, agentKey, explicitTarget, resolvedKey]);
+
+  const resolvingThread =
+    agent !== null &&
+    !explicitTarget &&
+    session != null &&
+    ((rememberedThread !== null && resolvedKey !== agentKey) || redirectedKey.current === agentKey);
+
+  if (agent && !resolvingThread) {
     return (
       <MobileChatView
         key={`${agent.serverId}:${agent.id}:${resolvedMessageId ?? ""}:${focusAt ?? ""}`}
@@ -52,6 +120,8 @@ export function AgentChatScreen() {
       />
     );
   }
+
+  if (resolvingThread) return <View className="flex-1 bg-background" />;
 
   return (
     <View

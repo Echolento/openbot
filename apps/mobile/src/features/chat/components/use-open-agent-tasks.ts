@@ -19,12 +19,13 @@ function useAgentTasksQuery(serverId: string, agentId: string) {
       current.servers.some((server) => server.id === serverId && server.state === "online") &&
       current.canUseTasks(serverId),
   );
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
     enabled,
     retry: false,
     queryFn: () => workspace().loadAgentTasks(agentId, serverId),
   });
+  return { query, enabled };
 }
 
 function useOpenTasks(tasks: readonly AgentTask[] | undefined): AgentTask[] {
@@ -35,13 +36,17 @@ function useOpenTasks(tasks: readonly AgentTask[] | undefined): AgentTask[] {
 }
 
 export function useOpenAgentTasks(serverId: string, agentId: string): AgentTask[] {
-  return useOpenTasks(useAgentTasksQuery(serverId, agentId).data?.tasks);
+  return useOpenTasks(useAgentTasksQuery(serverId, agentId).query.data?.tasks);
 }
 
-export function useOpenAgentTaskList(serverId: string, agentId: string): { tasks: AgentTask[]; settled: boolean } {
-  const list = useAgentTasksQuery(serverId, agentId);
+export function useOpenAgentTaskList(
+  serverId: string,
+  agentId: string,
+): { tasks: AgentTask[]; settled: boolean; known: boolean } {
+  const { query: list, enabled } = useAgentTasksQuery(serverId, agentId);
   return {
     tasks: useOpenTasks(list.data?.tasks),
-    settled: !list.isFetching && (list.data !== undefined || list.isError),
+    settled: !list.isFetching && (list.data !== undefined || list.isError || !enabled),
+    known: list.data !== undefined,
   };
 }

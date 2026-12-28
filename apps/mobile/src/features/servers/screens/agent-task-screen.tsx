@@ -46,6 +46,7 @@ import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useMessagePins } from "@/features/chat/components/use-message-pins";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
+import { rememberAgentLocation } from "@/features/chat/model/agent-chat-location";
 import { branchDividerRowId } from "@/features/chat/model/branch-points";
 import { mentionDraft } from "@/features/chat/model/chat-mentions";
 import {
@@ -119,6 +120,8 @@ function onThreadDeleted(task: AgentTask, serverId: string) {
 
 export function AgentTaskScreen() {
   const { t } = useText();
+  const focused = useIsFocused();
+  const { session } = useMobileSession();
   const { serverId, agentId, taskId, messageId, routineRunId, focusAt } = useLocalSearchParams<{
     serverId: string;
     agentId: string;
@@ -130,6 +133,10 @@ export function AgentTaskScreen() {
   const agent = useMobileWorkspaceSelector((workspace) =>
     workspace.agents.find((item) => item.id === agentId && item.serverId === serverId),
   );
+  useEffect(() => {
+    if (!focused || !agent || !session || !taskId || taskId === "new") return;
+    rememberAgentLocation(session.apiUrl, session.user.id, agent.serverId, agent.id, taskId);
+  }, [focused, agent, session, taskId]);
   if (agent)
     return (
       <AgentTaskChat
