@@ -19,6 +19,7 @@ import { useCSSVariable } from "uniwind";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import {
   cutoutOverlayActive,
+  setCutoutOverlayForeground,
   subscribeCutoutOverlay,
   syncCutoutOverlay,
 } from "@/features/live-activity/model/cutout-overlay";
@@ -87,6 +88,7 @@ export function CutoutIslandHost() {
   const foreground = useAppForeground();
   const overlayActive = useSyncExternalStore(subscribeCutoutOverlay, cutoutOverlayActive, () => false);
   useEffect(() => {
+    setCutoutOverlayForeground(foreground);
     if (foreground) syncCutoutOverlay();
   }, [foreground]);
   const { island, toggle, activities } = useCutoutIsland();

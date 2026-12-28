@@ -4,6 +4,7 @@ import { currentText } from "@/shared/lib/text";
 
 interface CutoutOverlayNativeModule {
   syncCutoutOverlay(): void;
+  setCutoutOverlayForeground(active: boolean): void;
   setCutoutOverlayStrings(values: string): void;
   setCutoutOverlayEnabled(enabled: boolean): void;
   cutoutOverlayEnabled(): boolean;
@@ -92,6 +93,12 @@ export function syncCutoutOverlay(): void {
   } finally {
     notify();
   }
+}
+
+export function setCutoutOverlayForeground(active: boolean): void {
+  try {
+    overlayModule()?.setCutoutOverlayForeground(active);
+  } catch {}
 }
 
 export function openCutoutOverlaySettings(): void {

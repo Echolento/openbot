@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
@@ -99,14 +100,22 @@ class CutoutOverlayService : Service() {
       return
     }
     strings = CutoutOverlayStrings.from(LiveUpdates.cutoutOverlayStrings(this))
-    val props = LiveUpdates.currentAgentProps(this)
+    val liveProps = LiveUpdates.currentAgentProps(this)
+    val restore =
+      liveProps == null &&
+        !done &&
+        !LiveUpdates.stateEndedByHost(this) &&
+        !LiveUpdates.isAppForeground(this)
+    val props = liveProps ?: if (restore) LiveUpdates.cutoutOverlayLastProps(this) else null
     if (props == null) {
       if (activeProps != null && !done) {
-        if (!LiveUpdates.isAppForeground(this) && !LiveUpdates.stateEndedByHost(this)) return
         showDone()
+      } else if (LiveUpdates.isAppForeground(this) || LiveUpdates.stateEndedByHost(this)) {
+        LiveUpdates.clearCutoutOverlayLastProps(this)
       }
       return
     }
+    if (liveProps != null) LiveUpdates.saveCutoutOverlayLastProps(this, liveProps.toString())
     cancelHide()
     val fingerprint = fingerprint(props)
     val hadActive = activeProps != null && !done
@@ -145,6 +154,7 @@ class CutoutOverlayService : Service() {
 
   private fun showDone() {
     val previous = activeProps ?: return
+    LiveUpdates.clearCutoutOverlayLastProps(this)
     doneProps = previous
     activeProps = null
     done = true
@@ -391,11 +401,13 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager, stac
   var screenWidth = context.resources.displayMetrics.widthPixels
   var screenHeight = context.resources.displayMetrics.heightPixels
   var cutout: Rect? = null
+  var statusInset = 0
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
     val metrics = windowManager.currentWindowMetrics
     screenWidth = metrics.bounds.width()
     screenHeight = metrics.bounds.height()
     val insets = metrics.windowInsets
+    statusInset = insets.getInsets(WindowInsets.Type.statusBars()).top
     val fromCurrent = insets.displayCutout?.boundingRects?.maxByOrNull { it.width().toLong() * it.height().toLong() }
     cutout = fromCurrent ?: run {
       val maximum = windowManager.maximumWindowMetrics
@@ -421,8 +433,9 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager, stac
   val stackGap = dp(5f)
   val earWidthNeeded = if (stacked) max(dp(42f), max(stackEdge + stackWidth + stackGap, dp(40f))) else dp(42f)
   val compactWidth = max(dp(108f), rect.width() + 2 * earWidthNeeded)
-  val compactHeight = max(dp(36f), rect.height() + dp(16f))
-  val pillTop = max(0, (cutoutCenterY - compactHeight / 2f).roundToInt())
+  val compactHeight = max(dp(40f), rect.height() + dp(20f))
+  val statusBottom = max(statusHeight, statusInset)
+  val pillTop = max(0, max(statusBottom + dp(2f), rect.bottom + dp(6f)))
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)
@@ -442,14 +455,14 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager, stac
       .coerceIn(slotInset, max(slotInset, slotMaximum))
   val earWidth = (compactWidth - rect.width()) / 2f
   val stackLeft = max(dp(4f), ((earWidth - stackWidth) / 2f).roundToInt())
-  val compactTouchHeight = max(compactHeight, statusHeight - pillTop + dp(36f))
+  val compactTouchHeight = compactHeight
   val expandedWidth = max(compactWidth, min(dp(372f), max(0, screenWidth - dp(24f))))
   val expandedEdge = max(0, min(dp(12f), (screenWidth - expandedWidth) / 2))
   val expandedLeft =
     (cutoutCenterX - expandedWidth / 2f)
       .roundToInt()
       .coerceIn(expandedEdge, max(expandedEdge, screenWidth - expandedWidth - expandedEdge))
-  val expandedContentTop = max(dp(44f), rect.bottom - pillTop + dp(8f))
+  val expandedContentTop = max(dp(18f), rect.bottom - pillTop + dp(8f))
   return CutoutOverlayGeometry(
     compactLeft = compactLeft,
     pillTop = pillTop,

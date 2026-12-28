@@ -57,6 +57,8 @@ internal object LiveUpdates {
   private const val OVERLAY_PREFS = "openbot.cutout-overlay"
   private const val OVERLAY_ENABLED = "enabled"
   private const val OVERLAY_STRINGS = "strings"
+  private const val OVERLAY_FOREGROUND = "foreground"
+  private const val OVERLAY_LAST_PROPS = "lastProps"
   private val mainHandler = Handler(Looper.getMainLooper())
 
   @Volatile
@@ -116,10 +118,48 @@ internal object LiveUpdates {
   fun stateEndedByHost(context: Context): Boolean =
     synchronized(lock) { readState(context, AGENT_STATE_FILE)?.optBoolean("endedByHost") == true }
 
-  fun isAppForeground(@Suppress("UNUSED_PARAMETER") context: Context): Boolean {
+  fun setCutoutOverlayForeground(context: Context, active: Boolean) {
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putBoolean(OVERLAY_FOREGROUND, active)
+      .apply()
+  }
+
+  fun isAppForeground(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+    if (prefs.contains(OVERLAY_FOREGROUND)) return prefs.getBoolean(OVERLAY_FOREGROUND, false)
     val info = ActivityManager.RunningAppProcessInfo()
     ActivityManager.getMyMemoryState(info)
     return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+  }
+
+  fun saveCutoutOverlayLastProps(context: Context, props: String) {
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putString(OVERLAY_LAST_PROPS, props)
+      .apply()
+  }
+
+  fun cutoutOverlayLastProps(context: Context): JSONObject? =
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .getString(OVERLAY_LAST_PROPS, null)
+      ?.let {
+        try {
+          JSONObject(it)
+        } catch (_: JSONException) {
+          null
+        }
+      }
+
+  fun clearCutoutOverlayLastProps(context: Context) {
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .remove(OVERLAY_LAST_PROPS)
+      .apply()
   }
 
   fun cutoutOverlayEnabled(context: Context): Boolean =
@@ -152,11 +192,13 @@ internal object LiveUpdates {
   }
 
   fun setCutoutOverlayEnabled(context: Context, enabled: Boolean) {
-    context
-      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
-      .edit()
-      .putBoolean(OVERLAY_ENABLED, enabled)
-      .apply()
+    val editor =
+      context
+        .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(OVERLAY_ENABLED, enabled)
+    if (!enabled) editor.remove(OVERLAY_LAST_PROPS)
+    editor.apply()
     syncCutoutOverlay(context)
   }
 

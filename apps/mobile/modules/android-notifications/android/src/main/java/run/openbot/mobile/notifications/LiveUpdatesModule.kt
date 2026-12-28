@@ -77,6 +77,10 @@ class LiveUpdatesModule : Module() {
       LiveUpdates.cutoutOverlayEnabled(context)
     }
 
+    Function("setCutoutOverlayForeground") { active: Boolean ->
+      LiveUpdates.setCutoutOverlayForeground(context, active)
+    }
+
     Function("canDrawCutoutOverlay") {
       LiveUpdates.canDrawCutoutOverlay(context)
     }
