@@ -653,7 +653,7 @@ internal class CutoutOverlayView(
     if (name.isEmpty() || name.contains('/') || name == "..") return null
     if (rowAvatars.containsKey(name)) return rowAvatars[name]
     val file = File(File(context.filesDir, LiveUpdates.AVATAR_FOLDER), name)
-    val bitmap = if (file.isFile) NotificationAvatars.decode(file.path) else null
+    val bitmap = if (file.isFile) trimAvatarToSquare(NotificationAvatars.decode(file.path)) else null
     rowAvatars[name] = bitmap
     return bitmap
   }
@@ -763,4 +763,45 @@ internal class CutoutOverlayView(
     }
     return super.dispatchKeyEvent(event)
   }
+}
+
+/**
+ * Crops the transparent padding around a mascot picture so the visible character fills
+ * the avatar circle or card slot instead of sitting tiny in the middle of it.
+ */
+internal fun trimAvatarToSquare(source: Bitmap?): Bitmap? {
+  val bitmap = source ?: return null
+  val width = bitmap.width
+  val height = bitmap.height
+  if (width <= 0 || height <= 0) return bitmap
+  val pixels = IntArray(width * height)
+  bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+  var minX = width
+  var minY = height
+  var maxX = -1
+  var maxY = -1
+  for (y in 0 until height) {
+    val row = y * width
+    for (x in 0 until width) {
+      val alpha = pixels[row + x] ushr 24
+      if (alpha > 12) {
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return bitmap
+  val contentWidth = maxX - minX + 1
+  val contentHeight = maxY - minY + 1
+  val contentSide = max(contentWidth, contentHeight)
+  val side = min(min(width, height), contentSide + max(2, contentSide / 16))
+  val centerX = (minX + maxX + 1) / 2f
+  val centerY = (minY + maxY + 1) / 2f
+  val left = (centerX - side / 2f).roundToInt().coerceIn(0, max(0, width - side))
+  val top = (centerY - side / 2f).roundToInt().coerceIn(0, max(0, height - side))
+  val actual = min(side, min(width - left, height - top))
+  if (actual <= 0) return bitmap
+  return Bitmap.createBitmap(bitmap, left, top, actual, actual)
 }

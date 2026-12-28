@@ -554,7 +554,7 @@ internal fun readAvatar(context: Context, name: String): Bitmap? {
   if (name.isEmpty() || name.contains('/') || name == "..") return null
   val file = File(File(context.filesDir, LiveUpdates.AVATAR_FOLDER), name)
   if (!file.isFile) return null
-  return NotificationAvatars.decode(file.path)
+  return trimAvatarToSquare(NotificationAvatars.decode(file.path))
 }
 
 internal fun overlayRowCount(props: JSONObject): Int {
