@@ -6,3 +6,6 @@ apps/mobile/ios/
 *.log
 .expo/
 **/.expo/
+apps/auth-api/public/
+apps/auth-api/content-art/
+apps/auth-api/content-backgrounds/

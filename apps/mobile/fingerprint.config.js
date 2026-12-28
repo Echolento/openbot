@@ -25,7 +25,14 @@
 /** @type {import('@expo/fingerprint').Config} */
 module.exports = {
   preset: "strict",
-  ignorePaths: ["modules/speech/ios/vendor/**/*", "targets/*/Assets.xcassets/**/*"],
+  ignorePaths: [
+    "modules/speech/ios/vendor/**/*",
+    "targets/*/Assets.xcassets/**/*",
+    "android",
+    "android/**/*",
+    "../../node_modules/@react-native-masked-view/masked-view",
+    "../../node_modules/@react-native-masked-view/masked-view/**/*",
+  ],
   extraSources: [
     { type: "dir", filePath: "plugins/share-extension", reasons: ["shareExtension"] },
     { type: "dir", filePath: "plugins/notification-service", reasons: ["notificationService"] },
