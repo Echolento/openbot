@@ -58,14 +58,28 @@ export function AgentChatScreen() {
       : null;
   const rememberedExists = rememberedThread !== null && tasks.some((task) => task.id === rememberedThread);
   const [resolvedKey, setResolvedKey] = useState<string | null>(null);
-  const redirectedKey = useRef<string | null>(null);
+  const [redirectingKey, setRedirectingKey] = useState<string | null>(null);
+  const blurredRedirect = useRef(false);
   const apiUrl = session?.apiUrl ?? null;
   const userId = session?.user.id ?? null;
 
-  // On a fresh open, go back to the thread this agent was last on. Returning from a thread to the
-  // main chat (same mounted screen) keeps the main chat instead of bouncing back to the thread.
+  // On a fresh open, go back to the thread this agent was last on. The thread is pushed on top of
+  // the main chat, as if the user opened it from the thread menu, so Back lands on the main chat.
   useEffect(() => {
-    if (!isFocused || !agent || apiUrl === null || userId === null || agentKey === null) return;
+    if (!isFocused) {
+      if (redirectingKey !== null) blurredRedirect.current = true;
+      return;
+    }
+    if (!agent || apiUrl === null || userId === null || agentKey === null) return;
+    if (redirectingKey === agentKey) {
+      if (blurredRedirect.current) {
+        // The user came back from the thread to the main chat, so main is now the last location.
+        blurredRedirect.current = false;
+        setRedirectingKey(null);
+        rememberAgentLocation(apiUrl, userId, agent.serverId, agent.id, null);
+      }
+      return;
+    }
     if (resolvedKey === agentKey) return;
     if (explicitTarget || rememberedThread === null) {
       setResolvedKey(agentKey);
@@ -73,9 +87,9 @@ export function AgentChatScreen() {
     }
     if (!settled) return;
     if (rememberedExists) {
-      redirectedKey.current = agentKey;
       setResolvedKey(agentKey);
-      router.replace({
+      setRedirectingKey(agentKey);
+      router.push({
         pathname: "/task/[taskId]",
         params: { serverId: agent.serverId, agentId: agent.id, taskId: rememberedThread },
       });
@@ -90,6 +104,7 @@ export function AgentChatScreen() {
     userId,
     agentKey,
     resolvedKey,
+    redirectingKey,
     explicitTarget,
     rememberedThread,
     rememberedExists,
@@ -100,15 +115,15 @@ export function AgentChatScreen() {
   // Once this screen actually settles on the main chat, that is the agent's latest location.
   useEffect(() => {
     if (!isFocused || !agent || apiUrl === null || userId === null || agentKey === null) return;
-    if (explicitTarget || resolvedKey !== agentKey || redirectedKey.current === agentKey) return;
+    if (explicitTarget || resolvedKey !== agentKey || redirectingKey !== null) return;
     rememberAgentLocation(apiUrl, userId, agent.serverId, agent.id, null);
-  }, [isFocused, agent, apiUrl, userId, agentKey, explicitTarget, resolvedKey]);
+  }, [isFocused, agent, apiUrl, userId, agentKey, explicitTarget, resolvedKey, redirectingKey]);
 
   const resolvingThread =
     agent !== null &&
     !explicitTarget &&
     session != null &&
-    ((rememberedThread !== null && resolvedKey !== agentKey) || redirectedKey.current === agentKey);
+    (redirectingKey === agentKey || (rememberedThread !== null && resolvedKey !== agentKey));
 
   if (agent && !resolvingThread) {
     return (
