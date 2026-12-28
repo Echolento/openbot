@@ -19,7 +19,7 @@ import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.FastOutSlowInInterpolator
+import android.view.animation.PathInterpolator
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -261,7 +261,7 @@ internal class CutoutOverlayView(
     updateMorphFrame()
     val animation = ValueAnimator.ofFloat(morph, target)
     animation.duration = 280L
-    animation.interpolator = FastOutSlowInInterpolator()
+    animation.interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     animation.addUpdateListener {
       morph = it.animatedValue as Float
       updateMorphFrame()
