@@ -49,7 +49,9 @@ internal data class CutoutOverlayGeometry(
   val expandedLeft: Int,
   val expandedWidth: Int,
   val compactAvatarLeft: Int,
+  val stackLeft: Int,
   val compactGlyphLeft: Int,
+  val compactTouchHeight: Int,
   val expandedContentTop: Int,
 )
 
@@ -127,7 +129,7 @@ internal class CutoutOverlayView(
     this.props = props
     this.avatar = avatar
     this.strings = strings
-    this.spinner = !done && !expanded && props.optString("mode") == "working" && props.optString("compact").toIntOrNull() == null
+    this.spinner = !done && !expanded && props.optString("mode") == "working"
     invalidate()
   }
 
@@ -149,13 +151,33 @@ internal class CutoutOverlayView(
   }
 
   private fun drawCompact(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
-    val height = height.toFloat()
-    drawRoundBackground(canvas, width, height.toInt(), height / 2f)
+    val pillHeight = geometry.compactHeight.toFloat()
+    drawRoundBackground(canvas, geometry.compactWidth, geometry.compactHeight, pillHeight / 2f)
     val slot = dp(24f)
-    val slotTop = (height - slot) / 2f
-    avatar?.let { bitmap ->
-      val left = geometry.compactAvatarLeft.toFloat()
-      canvas.drawBitmap(bitmap, null, RectF(left, slotTop, left + slot, slotTop + slot), avatarPaint)
+    val slotTop = (pillHeight - slot) / 2f
+    val mode = props.optString("mode")
+    val rows = props.optJSONArray("rows")
+    val workingCount = if (!done && mode == "working" && rows != null) min(rows.length(), 3) else 0
+    var drewStack = false
+    if (workingCount > 1) {
+      val size = dp(18f)
+      val step = dp(13f)
+      val top = (pillHeight - size) / 2f
+      var drawn = 0
+      for (index in 0 until workingCount) {
+        val item = rows?.optJSONObject(index) ?: continue
+        val bitmap = avatarBitmap(item.optString("avatar")) ?: continue
+        val left = geometry.stackLeft.toFloat() + step * drawn
+        canvas.drawBitmap(bitmap, null, RectF(left, top, left + size, top + size), avatarPaint)
+        drawn += 1
+      }
+      drewStack = drawn > 0
+    }
+    if (!drewStack) {
+      avatar?.let { bitmap ->
+        val left = geometry.compactAvatarLeft.toFloat()
+        canvas.drawBitmap(bitmap, null, RectF(left, slotTop, left + slot, slotTop + slot), avatarPaint)
+      }
     }
     val glyphCenterX = geometry.compactGlyphLeft + slot / 2f
     val glyphCenterY = slotTop + slot / 2f
@@ -163,12 +185,10 @@ internal class CutoutOverlayView(
       drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, "", colorsFor("", true), true)
       return
     }
-    val mode = props.optString("mode")
     val compact = props.optString("compact")
     val count = compact.toIntOrNull()
     val colors = colorsFor(mode, false)
     when {
-      mode == "working" && count != null -> drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, count.toString(), colors, false)
       mode == "working" -> drawSpinner(canvas, glyphCenterX, glyphCenterY, colors.text)
       mode == "message" -> drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, (count ?: 1).toString(), colors, false)
       mode == "question" -> drawBadgeCircle(canvas, glyphCenterX, glyphCenterY, "?", colors, false)
@@ -317,7 +337,7 @@ internal class CutoutOverlayView(
     }
   }
 
-  private fun rowAvatar(name: String): Bitmap? {
+  private fun avatarBitmap(name: String): Bitmap? {
     if (name.isEmpty() || name.contains('/') || name == "..") return null
     if (rowAvatars.containsKey(name)) return rowAvatars[name]
     val file = File(File(context.filesDir, LiveUpdates.AVATAR_FOLDER), name)
@@ -351,7 +371,7 @@ internal class CutoutOverlayView(
     for (index in 0 until count) {
       val item = rows.optJSONObject(index) ?: continue
       val centerY = rowTop + dp(10f)
-      val rowAvatar = rowAvatar(item.optString("avatar"))
+      val rowAvatar = avatarBitmap(item.optString("avatar"))
       val nameX: Float
       if (rowAvatar != null) {
         val size = dp(18f)

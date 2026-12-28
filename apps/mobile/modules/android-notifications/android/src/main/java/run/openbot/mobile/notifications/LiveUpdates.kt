@@ -1,6 +1,7 @@
 package run.openbot.mobile.notifications
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -111,6 +112,15 @@ internal object LiveUpdates {
 
   fun currentAgentProps(context: Context): JSONObject? =
     synchronized(lock) { readState(context, AGENT_STATE_FILE)?.optJSONObject("props") }
+
+  fun stateEndedByHost(context: Context): Boolean =
+    synchronized(lock) { readState(context, AGENT_STATE_FILE)?.optBoolean("endedByHost") == true }
+
+  fun isAppForeground(@Suppress("UNUSED_PARAMETER") context: Context): Boolean {
+    val info = ActivityManager.RunningAppProcessInfo()
+    ActivityManager.getMyMemoryState(info)
+    return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+  }
 
   fun cutoutOverlayEnabled(context: Context): Boolean =
     context.getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE).getBoolean(OVERLAY_ENABLED, false)

@@ -101,7 +101,10 @@ class CutoutOverlayService : Service() {
     strings = CutoutOverlayStrings.from(LiveUpdates.cutoutOverlayStrings(this))
     val props = LiveUpdates.currentAgentProps(this)
     if (props == null) {
-      if (activeProps != null && !done) showDone()
+      if (activeProps != null && !done) {
+        if (!LiveUpdates.isAppForeground(this) && !LiveUpdates.stateEndedByHost(this)) return
+        showDone()
+      }
       return
     }
     cancelHide()
@@ -237,9 +240,11 @@ class CutoutOverlayService : Service() {
       hideOverlay()
       return
     }
-    val geometry = overlayGeometry(this, windowManager)
     val rowCount = if (done) 1 else rowCount(props)
     val multi = rowCount > 1
+    val rows = props.optJSONArray("rows")
+    val stacked = !done && props.optString("mode") == "working" && rows != null && rows.length() > 1
+    val geometry = overlayGeometry(this, windowManager, stacked)
     val expandedHeight =
       if (multi) {
         max(dp(104f), geometry.expandedContentTop + dp(24f + 22f * min(rowCount, 3) + 12f))
@@ -247,7 +252,7 @@ class CutoutOverlayService : Service() {
         max(dp(104f), geometry.expandedContentTop + dp(66f))
       }
     val width = if (expanded) geometry.expandedWidth else geometry.compactWidth
-    val height = if (expanded) expandedHeight else geometry.compactHeight
+    val height = if (expanded) expandedHeight else geometry.compactTouchHeight
     val left = if (expanded) geometry.expandedLeft else geometry.compactLeft
     val top = geometry.pillTop
     val params =
@@ -271,6 +276,14 @@ class CutoutOverlayService : Service() {
               WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
           }
         title = "OpenBot cutout island"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          layoutInDisplayCutoutMode =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
+              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
       }
     var overlay = view
     if (overlay == null) {
@@ -372,7 +385,7 @@ class CutoutOverlayService : Service() {
   }
 }
 
-private fun overlayGeometry(context: Context, windowManager: WindowManager): CutoutOverlayGeometry {
+private fun overlayGeometry(context: Context, windowManager: WindowManager, stacked: Boolean): CutoutOverlayGeometry {
   val density = context.resources.displayMetrics.density
   fun dp(value: Float): Int = (value * density + 0.5f).toInt()
   var screenWidth = context.resources.displayMetrics.widthPixels
@@ -401,7 +414,13 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager): Cut
     }
   val cutoutCenterX = rect.left + rect.width() / 2f
   val cutoutCenterY = rect.top + rect.height() / 2f
-  val compactWidth = max(dp(108f), rect.width() + dp(84f))
+  val stackSize = dp(18f)
+  val stackStep = dp(13f)
+  val stackWidth = stackSize + 2 * stackStep
+  val stackEdge = dp(5f)
+  val stackGap = dp(5f)
+  val earWidthNeeded = if (stacked) max(dp(42f), max(stackEdge + stackWidth + stackGap, dp(40f))) else dp(42f)
+  val compactWidth = max(dp(108f), rect.width() + 2 * earWidthNeeded)
   val compactHeight = max(dp(36f), rect.height() + dp(16f))
   val pillTop = max(0, (cutoutCenterY - compactHeight / 2f).roundToInt())
   val compactEdge = dp(4f)
@@ -421,6 +440,9 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager): Cut
     (cutoutCenterInCompact + rect.width() / 2f + dp(6f))
       .roundToInt()
       .coerceIn(slotInset, max(slotInset, slotMaximum))
+  val earWidth = (compactWidth - rect.width()) / 2f
+  val stackLeft = max(dp(4f), ((earWidth - stackWidth) / 2f).roundToInt())
+  val compactTouchHeight = max(compactHeight, statusHeight - pillTop + dp(36f))
   val expandedWidth = max(compactWidth, min(dp(372f), max(0, screenWidth - dp(24f))))
   val expandedEdge = max(0, min(dp(12f), (screenWidth - expandedWidth) / 2))
   val expandedLeft =
@@ -436,7 +458,9 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager): Cut
     expandedLeft = expandedLeft,
     expandedWidth = expandedWidth,
     compactAvatarLeft = compactAvatarLeft,
+    stackLeft = stackLeft,
     compactGlyphLeft = compactGlyphLeft,
+    compactTouchHeight = compactTouchHeight,
     expandedContentTop = expandedContentTop,
   )
 }
