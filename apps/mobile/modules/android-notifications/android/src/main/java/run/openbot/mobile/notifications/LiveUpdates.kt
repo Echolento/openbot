@@ -124,6 +124,7 @@ internal object LiveUpdates {
       .edit()
       .putBoolean(OVERLAY_FOREGROUND, active)
       .apply()
+    notifyOverlay(context)
   }
 
   fun isAppForeground(context: Context): Boolean {

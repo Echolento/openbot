@@ -106,6 +106,7 @@ class CutoutOverlayService : Service() {
       hideOverlay()
       return
     }
+    if (LiveUpdates.isAppForeground(this)) hideOverlayWindow()
     strings = CutoutOverlayStrings.from(LiveUpdates.cutoutOverlayStrings(this))
     val liveProps = LiveUpdates.currentAgentProps(this)
     val restore =
@@ -153,8 +154,13 @@ class CutoutOverlayService : Service() {
         }
       }
       showOrUpdate()
-    } else if (avatar == null) {
-      loadAvatar(props)
+    } else if (avatar == null || view == null) {
+      if (avatar == null) loadAvatar(props)
+      if (view == null) {
+        expanded = false
+        pinned = null
+        cancelAutoCollapse()
+      }
       showOrUpdate()
     }
   }
@@ -300,6 +306,20 @@ class CutoutOverlayService : Service() {
     }
   }
 
+  private fun hideOverlayWindow() {
+    cancelAutoCollapse()
+    view?.let { overlay ->
+      try {
+        windowManager.removeView(overlay)
+      } catch (_: Exception) {
+        // The window may already have been removed by the system.
+      }
+    }
+    view = null
+    expanded = false
+    pinned = null
+  }
+
   private fun hideOverlay() {
     cancelAutoCollapse()
     cancelHide()
@@ -326,6 +346,10 @@ class CutoutOverlayService : Service() {
     val props = (if (done) doneProps else activeProps) ?: return
     if (!Settings.canDrawOverlays(this)) {
       hideOverlay()
+      return
+    }
+    if (LiveUpdates.isAppForeground(this)) {
+      hideOverlayWindow()
       return
     }
     val rowCount = if (done) 1 else overlayRowCount(props)
