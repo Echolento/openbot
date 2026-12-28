@@ -47,7 +47,12 @@
         "monochromeImage": "./assets/icons/android-adaptive-eyes.png"
       },
       "predictiveBackGestureEnabled": false,
-      "intentFilters": [{ "action": "ASSIST", "category": ["DEFAULT"] }],
+      "intentFilters": [
+        {
+          "action": "ASSIST",
+          "category": ["DEFAULT"]
+        }
+      ],
       "permissions": ["android.permission.CAMERA"],
       "blockedPermissions": [
         "android.permission.READ_MEDIA_IMAGES",
@@ -215,13 +220,36 @@
               {
                 "fontFamily": "Inter",
                 "fontDefinitions": [
-                  { "path": "./assets/fonts/inter/Inter-Regular.ttf", "weight": 400 },
-                  { "path": "./assets/fonts/inter/Inter-Italic.ttf", "weight": 400, "style": "italic" },
-                  { "path": "./assets/fonts/inter/Inter-Medium.ttf", "weight": 500 },
-                  { "path": "./assets/fonts/inter/Inter-SemiBold.ttf", "weight": 600 },
-                  { "path": "./assets/fonts/inter/Inter-Bold.ttf", "weight": 700 },
-                  { "path": "./assets/fonts/inter/Inter-BoldItalic.ttf", "weight": 700, "style": "italic" },
-                  { "path": "./assets/fonts/inter/Inter-ExtraBold.ttf", "weight": 800 }
+                  {
+                    "path": "./assets/fonts/inter/Inter-Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/inter/Inter-Italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/inter/Inter-Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./assets/fonts/inter/Inter-SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./assets/fonts/inter/Inter-Bold.ttf",
+                    "weight": 700
+                  },
+                  {
+                    "path": "./assets/fonts/inter/Inter-BoldItalic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/inter/Inter-ExtraBold.ttf",
+                    "weight": 800
+                  }
                 ]
               },
               "katex/dist/fonts/KaTeX_AMS-Regular.ttf",
@@ -304,7 +332,12 @@
                       "title": "Agent",
                       "type": "enum",
                       "dynamic": true,
-                      "values": [{ "name": "First pinned agent", "value": "first" }],
+                      "values": [
+                        {
+                          "name": "First pinned agent",
+                          "value": "first"
+                        }
+                      ],
                       "default": "first"
                     }
                   }
@@ -368,7 +401,12 @@
                       "title": "Widget",
                       "type": "enum",
                       "dynamic": true,
-                      "values": [{ "name": "Newest widget", "value": "newest" }],
+                      "values": [
+                        {
+                          "name": "Newest widget",
+                          "value": "newest"
+                        }
+                      ],
                       "default": "newest"
                     }
                   }
@@ -416,12 +454,61 @@
       "reactCompiler": true
     },
     "extra": {
-      "router": {},
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
       "eas": {
-        "projectId": "eeec730f-c8f4-42c0-a750-64df8af14940"
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "expo-sharing-extension",
+                  "bundleIdentifier": "run.openbot.mobile.ShareExtension",
+                  "entitlements": {
+                    "com.apple.security.application-groups": ["group.run.openbot.mobile"]
+                  }
+                },
+                {
+                  "targetName": "ExpoWidgetsTarget",
+                  "bundleIdentifier": "run.openbot.mobile.ExpoWidgetsTarget",
+                  "entitlements": {
+                    "com.apple.security.application-groups": ["group.run.openbot.mobile"]
+                  }
+                },
+                {
+                  "targetName": "OpenBotNotificationService",
+                  "bundleIdentifier": "run.openbot.mobile.NotificationService",
+                  "entitlements": {
+                    "com.apple.security.application-groups": ["group.run.openbot.mobile"]
+                  }
+                },
+                {
+                  "bundleIdentifier": "run.openbot.mobile.watchkitapp.widgets",
+                  "targetName": "OpenBotWatchComplication",
+                  "entitlements": {
+                    "com.apple.security.application-groups": ["group.run.openbot.mobile"],
+                    "keychain-access-groups": ["$(AppIdentifierPrefix)run.openbot.mobile.watch"],
+                    "aps-environment": "development"
+                  }
+                },
+                {
+                  "bundleIdentifier": "run.openbot.mobile.watchkitapp",
+                  "targetName": "OpenBotWatch",
+                  "entitlements": {
+                    "com.apple.security.application-groups": ["group.run.openbot.mobile"],
+                    "keychain-access-groups": ["$(AppIdentifierPrefix)run.openbot.mobile.watch"]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "projectId": "25869388-048a-4000-8967-a650572edd21"
       }
     },
-    "owner": "openbot",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -432,6 +519,7 @@
         "keyid": "main",
         "alg": "rsa-v1_5-sha256"
       }
-    }
+    },
+    "owner": "echolento"
   }
 }

@@ -22,7 +22,7 @@ export interface CutoutIslandActivity<Agent extends CutoutIslandAgent = CutoutIs
 }
 
 export interface CutoutIslandShownAgent {
-  agentId: string | null | undefined;
+  agentId: string | undefined;
   serverId?: string | null | undefined;
 }
 
@@ -43,14 +43,17 @@ function firstQuestion(questions: MobileThreadWait["questions"]): string | null 
   return text ? text : null;
 }
 
-function activityCandidate(activity: MobileAgentActivity, agent: CutoutIslandAgent) {
+function activityCandidate<Agent extends CutoutIslandAgent>(
+  activity: MobileAgentActivity,
+  agent: Agent,
+): CutoutIslandActivity<Agent> {
   return {
     agent,
     phase: activity.phase,
     turnId: activity.turnId,
     detail: activity.detail?.trim() || null,
     reason: activity.phase === "waiting" ? (activity.reason ?? null) : null,
-  } satisfies CutoutIslandActivity<CutoutIslandAgent>;
+  };
 }
 
 function shownMatches(agent: CutoutIslandAgent, shown: CutoutIslandShownAgent | undefined): boolean {

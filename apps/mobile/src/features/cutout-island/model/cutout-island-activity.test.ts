@@ -118,7 +118,15 @@ describe("selectCutoutIslandActivity", () => {
               turnId: "t1",
               reason: "question",
               task: false,
-              questions: [{ question: "  Delete the old logs?  " }],
+              questions: [
+                {
+                  id: "q1",
+                  header: "Confirm",
+                  question: "  Delete the old logs?  ",
+                  isSecret: false,
+                  options: null,
+                },
+              ],
             },
           ],
         },
