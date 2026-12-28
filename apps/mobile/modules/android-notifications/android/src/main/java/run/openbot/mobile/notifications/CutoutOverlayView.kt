@@ -88,7 +88,7 @@ internal fun colorsFor(mode: String, done: Boolean): OverlayColors =
 
 internal fun overlaySemibold(): Typeface =
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-    Typeface.create("sans-serif", 600, false)
+    Typeface.create(Typeface.create("sans-serif", Typeface.NORMAL), 600, false)
   } else {
     Typeface.create("sans-serif-medium", Typeface.NORMAL)
   }
