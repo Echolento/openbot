@@ -1,5 +1,6 @@
 package run.openbot.mobile.notifications
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +13,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -30,10 +33,10 @@ import kotlin.math.roundToInt
 
 private const val OVERLAY_CHANNEL_ID = "openbot.cutout-overlay"
 private const val OVERLAY_NOTIFICATION_ID = 7_110
-private const val EVENT_HOLD_MS = 2_400L
-private const val WAIT_HOLD_MS = 4_500L
-private const val DONE_COLLAPSE_MS = 2_800L
-private const val DONE_HIDE_MS = 5_600L
+internal const val EVENT_HOLD_MS = 2_400L
+internal const val WAIT_HOLD_MS = 4_500L
+internal const val DONE_COLLAPSE_MS = 2_800L
+internal const val DONE_HIDE_MS = 5_600L
 
 class CutoutOverlayService : Service() {
   private val handler = Handler(Looper.getMainLooper())
@@ -155,6 +158,7 @@ class CutoutOverlayService : Service() {
   private fun showDone() {
     val previous = activeProps ?: return
     LiveUpdates.clearCutoutOverlayLastProps(this)
+    playDoneSound()
     doneProps = previous
     activeProps = null
     done = true
@@ -223,9 +227,63 @@ class CutoutOverlayService : Service() {
     hideRunnable = null
   }
 
+  private fun playDoneSound() {
+    if (LiveUpdates.isAppForeground(this)) return
+    try {
+      val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
+      val ringtone = RingtoneManager.getRingtone(applicationContext, uri) ?: return
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        ringtone.audioAttributes =
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+      }
+      ringtone.play()
+    } catch (_: Exception) {
+      // The device may have no notification sound or may block playback.
+    }
+  }
+
+  private fun updateLockScreen(props: JSONObject, done: Boolean) {
+    val keyguard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager ?: return
+    if (!keyguard.isKeyguardLocked) return
+    if (!LiveUpdates.cutoutOverlayEnabled(this) || !Settings.canDrawOverlays(this)) return
+    val intent =
+      Intent(this, LockScreenIslandActivity::class.java).apply {
+        action = LockScreenIslandActivity.ACTION_SHOW
+        putExtra(LockScreenIslandActivity.EXTRA_PROPS, props.toString())
+        putExtra(LockScreenIslandActivity.EXTRA_DONE, done)
+        putExtra(
+          LockScreenIslandActivity.EXTRA_STRINGS,
+          LiveUpdates.cutoutOverlayStrings(this@CutoutOverlayService)?.toString().orEmpty(),
+        )
+        addFlags(
+          Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_NO_ANIMATION or
+            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS,
+        )
+      }
+    try {
+      startActivity(intent)
+    } catch (_: Exception) {
+      // The system may refuse to show an activity over the lock screen.
+    }
+  }
+
+  private fun hideLockScreen() {
+    try {
+      sendBroadcast(Intent(LockScreenIslandActivity.ACTION_HIDE).setPackage(packageName))
+    } catch (_: Exception) {
+      // The lock screen island is not showing.
+    }
+  }
+
   private fun hideOverlay() {
     cancelAutoCollapse()
     cancelHide()
+    hideLockScreen()
     view?.let { overlay ->
       try {
         windowManager.removeView(overlay)
@@ -250,15 +308,9 @@ class CutoutOverlayService : Service() {
       hideOverlay()
       return
     }
-    val rowCount = if (done) 1 else rowCount(props)
-    val multi = rowCount > 1
+    val rowCount = if (done) 1 else overlayRowCount(props)
     val geometry = overlayGeometry(this, windowManager, props, strings, done)
-    val expandedHeight =
-      if (multi) {
-        max(dp(104f), geometry.expandedContentTop + dp(24f + 22f * min(rowCount, 3) + 12f))
-      } else {
-        max(dp(104f), geometry.expandedContentTop + dp(66f))
-      }
+    val expandedHeight = overlayExpandedHeight(this, geometry, rowCount)
     val width = if (expanded) geometry.expandedWidth else geometry.compactWidth
     val height = if (expanded) expandedHeight else geometry.compactTouchHeight
     val left = if (expanded) geometry.expandedLeft else geometry.compactLeft
@@ -318,17 +370,7 @@ class CutoutOverlayService : Service() {
     }
     overlay.render(geometry, expanded, done, props, avatar, strings)
     if (expanded) overlay.requestFocus()
-  }
-
-  private fun rowCount(props: JSONObject): Int {
-    val mode = props.optString("mode")
-    val rows = props.optJSONArray("rows") ?: JSONArray()
-    val agents = props.optJSONArray("agents") ?: JSONArray()
-    return when {
-      mode == "working" && rows.length() > 1 -> rows.length()
-      mode == "message" && agents.length() > 1 -> agents.length()
-      else -> 1
-    }
+    updateLockScreen(props, done)
   }
 
   private fun loadAvatar(props: JSONObject) {
@@ -393,7 +435,7 @@ class CutoutOverlayService : Service() {
   }
 }
 
-private fun overlayGeometry(
+internal fun overlayGeometry(
   context: Context,
   windowManager: WindowManager,
   props: JSONObject,
@@ -407,16 +449,14 @@ private fun overlayGeometry(
   var cutout: Rect? = null
   var statusInset = 0
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-    val metrics = windowManager.currentWindowMetrics
+    // Use the maximum window metrics so a small lock screen activity measures the same display
+    // bounds, status bar and cutout as the overlay service.
+    val metrics = windowManager.maximumWindowMetrics
     screenWidth = metrics.bounds.width()
     screenHeight = metrics.bounds.height()
     val insets = metrics.windowInsets
     statusInset = insets.getInsets(WindowInsets.Type.statusBars()).top
-    val fromCurrent = insets.displayCutout?.boundingRects?.maxByOrNull { it.width().toLong() * it.height().toLong() }
-    cutout = fromCurrent ?: run {
-      val maximum = windowManager.maximumWindowMetrics
-      maximum.windowInsets.displayCutout?.boundingRects?.maxByOrNull { it.width().toLong() * it.height().toLong() }
-    }
+    cutout = insets.displayCutout?.boundingRects?.maxByOrNull { it.width().toLong() * it.height().toLong() }
   }
   val fallbackSize = dp(24f)
   val statusId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
@@ -465,9 +505,33 @@ private fun overlayGeometry(
   )
 }
 
-private fun readAvatar(context: Context, name: String): Bitmap? {
+internal fun readAvatar(context: Context, name: String): Bitmap? {
   if (name.isEmpty() || name.contains('/') || name == "..") return null
   val file = File(File(context.filesDir, LiveUpdates.AVATAR_FOLDER), name)
   if (!file.isFile) return null
   return NotificationAvatars.decode(file.path)
+}
+
+internal fun overlayRowCount(props: JSONObject): Int {
+  val mode = props.optString("mode")
+  val rows = props.optJSONArray("rows") ?: JSONArray()
+  val agents = props.optJSONArray("agents") ?: JSONArray()
+  return when {
+    mode == "working" && rows.length() > 1 -> rows.length()
+    mode == "message" && agents.length() > 1 -> agents.length()
+    else -> 1
+  }
+}
+
+internal fun overlayExpandedHeight(
+  context: Context,
+  geometry: CutoutOverlayGeometry,
+  rowCount: Int,
+): Int {
+  fun dp(value: Float): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
+  return if (rowCount > 1) {
+    max(dp(104f), geometry.expandedContentTop + dp(24f + 22f * min(rowCount, 3) + 12f))
+  } else {
+    max(dp(104f), geometry.expandedContentTop + dp(66f))
+  }
 }

@@ -19,6 +19,15 @@
     <receiver
       android:name="run.openbot.mobile.notifications.LiveUpdateReceiver"
       android:exported="false" />
+    <activity
+      android:name="run.openbot.mobile.notifications.LockScreenIslandActivity"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:launchMode="singleTask"
+      android:showWhenLocked="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.Translucent.NoTitleBar"
+      android:turnScreenOn="true" />
     <service
       android:name="run.openbot.mobile.notifications.CutoutOverlayService"
       android:exported="false"
