@@ -245,6 +245,19 @@ class CutoutOverlayService : Service() {
     }
   }
 
+  private fun updateMorphFrame(left: Int, width: Int, height: Int) {
+    val overlay = view ?: return
+    val params = overlay.layoutParams as? WindowManager.LayoutParams ?: return
+    params.x = left
+    params.width = width
+    params.height = height
+    try {
+      windowManager.updateViewLayout(overlay, params)
+    } catch (_: Exception) {
+      // The overlay was removed while animating.
+    }
+  }
+
   private fun updateLockScreen(props: JSONObject, done: Boolean) {
     val keyguard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager ?: return
     if (!keyguard.isKeyguardLocked) return
@@ -352,6 +365,7 @@ class CutoutOverlayService : Service() {
           context = this,
           onToggle = { onToggle() },
           onOutside = { onOutside() },
+          onMorph = { left, width, height -> updateMorphFrame(left, width, height) },
         )
       view = overlay
       try {

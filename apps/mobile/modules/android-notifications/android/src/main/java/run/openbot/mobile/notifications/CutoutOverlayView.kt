@@ -1,5 +1,8 @@
 package run.openbot.mobile.notifications
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -16,9 +19,11 @@ import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.FastOutSlowInInterpolator
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -164,6 +169,7 @@ internal class CutoutOverlayView(
   context: Context,
   private val onToggle: () -> Unit,
   private val onOutside: () -> Unit,
+  private val onMorph: (left: Int, width: Int, height: Int) -> Unit = { _, _, _ -> },
 ) : View(context) {
   private val density = resources.displayMetrics.density
   private val scaledDensity = resources.displayMetrics.scaledDensity
@@ -188,6 +194,13 @@ internal class CutoutOverlayView(
   private var avatar: Bitmap? = null
   private var strings = CutoutOverlayStrings()
   private var spinner = false
+  private var contentWidth = 0f
+  private var contentHeight = 0f
+  private var morph = 1f
+  private var morphTarget = 1f
+  private var animating = false
+  private var animator: ValueAnimator? = null
+  private var shownExpanded: Boolean? = null
   private val rowAvatars = mutableMapOf<String, Bitmap?>()
 
   init {
@@ -211,6 +224,19 @@ internal class CutoutOverlayView(
     this.avatar = avatar
     this.strings = strings
     this.spinner = !done && !expanded && props.optString("mode") == "working"
+    val target = if (expanded) 1f else 0f
+    val first = shownExpanded == null
+    val changed = shownExpanded != expanded
+    shownExpanded = expanded
+    morphTarget = target
+    if (first) {
+      cancelMorph()
+      morph = target
+    } else if (changed) {
+      animateMorph(target)
+    } else if (!animating) {
+      morph = target
+    }
     invalidate()
   }
 
@@ -218,11 +244,123 @@ internal class CutoutOverlayView(
 
   private fun sp(value: Float): Float = value * scaledDensity
 
+  private fun expandedHeightFor(geometry: CutoutOverlayGeometry, props: JSONObject): Int =
+    overlayExpandedHeight(context, geometry, if (done) 1 else overlayRowCount(props))
+
+  private fun animateMorph(target: Float) {
+    val previous = animator
+    animator = null
+    animating = false
+    previous?.cancel()
+    if (abs(morph - target) < 0.001f) {
+      morph = target
+      updateMorphFrame()
+      return
+    }
+    morphTarget = target
+    updateMorphFrame()
+    val animation = ValueAnimator.ofFloat(morph, target)
+    animation.duration = 280L
+    animation.interpolator = FastOutSlowInInterpolator()
+    animation.addUpdateListener {
+      morph = it.animatedValue as Float
+      updateMorphFrame()
+      invalidate()
+    }
+    animation.addListener(
+      object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(anim: Animator) {
+          if (animator === anim) {
+            animator = null
+            animating = false
+            morph = morphTarget
+            updateMorphFrame()
+            invalidate()
+          }
+        }
+      },
+    )
+    animator = animation
+    animating = true
+    animation.start()
+  }
+
+  private fun cancelMorph() {
+    val previous = animator
+    animator = null
+    animating = false
+    previous?.cancel()
+  }
+
+  private fun updateMorphFrame() {
+    val g = geometry ?: return
+    val p = props ?: return
+    val expH = expandedHeightFor(g, p)
+    val left = lerp(g.compactLeft.toFloat(), g.expandedLeft.toFloat(), morph).roundToInt()
+    val width = lerp(g.compactWidth.toFloat(), g.expandedWidth.toFloat(), morph).roundToInt()
+    val height = lerp(g.compactTouchHeight.toFloat(), expH.toFloat(), morph).roundToInt()
+    onMorph(left, width, height)
+  }
+
+  override fun onDetachedFromWindow() {
+    cancelMorph()
+    super.onDetachedFromWindow()
+  }
+
+  private fun lerp(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction
+
+  private fun smoothstep(edge0: Float, edge1: Float, value: Float): Float {
+    val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+  }
+
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     val geometry = geometry ?: return
     val props = props ?: return
-    if (expanded) drawExpanded(canvas, geometry, props) else drawCompact(canvas, geometry, props)
+    val expH = expandedHeightFor(geometry, props).toFloat()
+    val t = morph.coerceIn(0f, 1f)
+    if (t <= 0.001f) {
+      contentWidth = geometry.compactWidth.toFloat()
+      contentHeight = geometry.compactHeight.toFloat()
+      drawCompact(canvas, geometry, props)
+    } else if (t >= 0.999f) {
+      if (expanded || done) {
+        contentWidth = geometry.expandedWidth.toFloat()
+        contentHeight = expH
+        drawExpanded(canvas, geometry, props)
+      } else {
+        contentWidth = geometry.compactWidth.toFloat()
+        contentHeight = geometry.compactHeight.toFloat()
+        drawCompact(canvas, geometry, props)
+      }
+    } else {
+      val w = lerp(geometry.compactWidth.toFloat(), geometry.expandedWidth.toFloat(), t)
+      val cardH = lerp(geometry.compactHeight.toFloat(), expH, t)
+      val radius = lerp(geometry.compactHeight / 2f, dp(32f), t)
+      drawRoundBackground(canvas, w.roundToInt(), cardH.roundToInt(), radius)
+      val clip = Path().apply { addRoundRect(0f, 0f, w, cardH, radius, radius, Path.Direction.CW) }
+      val compactAlpha = 1f - smoothstep(0.15f, 0.6f, t)
+      if (compactAlpha > 0.01f) {
+        val layer = canvas.saveLayerAlpha(0f, 0f, w, cardH, (compactAlpha * 255f).roundToInt())
+        canvas.clipPath(clip)
+        canvas.scale(w / geometry.compactWidth, cardH / geometry.compactHeight)
+        contentWidth = geometry.compactWidth.toFloat()
+        contentHeight = geometry.compactHeight.toFloat()
+        drawCompact(canvas, geometry, props)
+        canvas.restoreToCount(layer)
+      }
+      val expandedAlpha = smoothstep(0.35f, 0.85f, t)
+      if (expandedAlpha > 0.01f) {
+        val layer = canvas.saveLayerAlpha(0f, 0f, w, cardH, (expandedAlpha * 255f).roundToInt())
+        canvas.clipPath(clip)
+        canvas.scale(w / geometry.expandedWidth, cardH / expH)
+        contentWidth = geometry.expandedWidth.toFloat()
+        contentHeight = expH
+        drawExpanded(canvas, geometry, props)
+        canvas.restoreToCount(layer)
+      }
+    }
     if (spinner) postInvalidateDelayed(40)
   }
 
@@ -405,7 +543,7 @@ internal class CutoutOverlayView(
   }
 
   private fun drawExpanded(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
-    drawRoundBackground(canvas, width, height, dp(32f))
+    drawRoundBackground(canvas, contentWidth.roundToInt(), contentHeight.roundToInt(), dp(32f))
     val mode = props.optString("mode")
     val rows = props.optJSONArray("rows") ?: JSONArray()
     val agents = props.optJSONArray("agents") ?: JSONArray()
@@ -469,14 +607,14 @@ internal class CutoutOverlayView(
       }
     val contentTop = geometry.expandedContentTop.toFloat()
     val avatarSize = dp(36f)
-    val available = height.toFloat() - contentTop - dp(10f)
+    val available = contentHeight - contentTop - dp(10f)
     val avatarLeft = dp(16f)
     val avatarTop = contentTop + max(0f, (available - avatarSize) / 2f)
     avatar?.let { bitmap ->
       canvas.drawBitmap(bitmap, null, RectF(avatarLeft, avatarTop, avatarLeft + avatarSize, avatarTop + avatarSize), avatarPaint)
     }
     val copyX = avatarLeft + avatarSize + dp(12f)
-    val copyWidth = max(0f, width.toFloat() - copyX - dp(16f))
+    val copyWidth = max(0f, contentWidth - copyX - dp(16f))
     val top = contentTop + dp(1f)
 
     namePaint.color = TEXT_WHITE
@@ -537,7 +675,7 @@ internal class CutoutOverlayView(
       rowDetailPaint.textSize = sp(11f)
       rowDetailPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
       rowDetailPaint.textAlign = Paint.Align.RIGHT
-      canvas.drawText(ellipsize(more, rowDetailPaint, max(0f, width - dp(16f) - dp(16f) - badgeWidthValue - dp(8f))).toString(), width.toFloat() - dp(16f), contentTop + dp(13f), rowDetailPaint)
+      canvas.drawText(ellipsize(more, rowDetailPaint, max(0f, contentWidth - dp(16f) - dp(16f) - badgeWidthValue - dp(8f))).toString(), contentWidth - dp(16f), contentTop + dp(13f), rowDetailPaint)
       rowDetailPaint.textAlign = Paint.Align.LEFT
     }
     val count = min(rows.length(), 3)
@@ -579,7 +717,7 @@ internal class CutoutOverlayView(
       rowDetailPaint.textSize = sp(11f)
       rowDetailPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
       val textX = nameX + nameWidth + dp(6f)
-      val textMax = max(0f, width.toFloat() - textX - dp(16f))
+      val textMax = max(0f, contentWidth - textX - dp(16f))
       val text = ellipsize(rawText, rowDetailPaint, textMax)
       val detailBaseline = centerY - (rowDetailPaint.fontMetrics.ascent + rowDetailPaint.fontMetrics.descent) / 2f
       canvas.drawText(text, 0, text.length, textX, detailBaseline, rowDetailPaint)

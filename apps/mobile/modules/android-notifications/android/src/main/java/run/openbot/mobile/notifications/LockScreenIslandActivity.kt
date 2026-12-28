@@ -62,6 +62,7 @@ class LockScreenIslandActivity : Activity() {
         context = this,
         onToggle = { toggle() },
         onOutside = { collapse() },
+        onMorph = { left, width, height -> updateMorphFrame(left, width, height) },
       )
     view = overlay
     setContentView(overlay)
@@ -201,6 +202,15 @@ class LockScreenIslandActivity : Activity() {
     window.attributes = params
     window.setLayout(width, height)
     overlay.render(geometry, expanded, done, current, avatar, strings)
+  }
+
+  private fun updateMorphFrame(left: Int, width: Int, height: Int) {
+    val params = window.attributes
+    params.x = left
+    params.width = width
+    params.height = height
+    window.attributes = params
+    window.setLayout(width, height)
   }
 
   private fun toggle() {
