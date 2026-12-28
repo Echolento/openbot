@@ -25,7 +25,8 @@
       },
       "android": {
         "gradleCommand": ":app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.parallel=false"
-      }
+      },
+      "autoIncrement": true
     },
     "production": {
       "bun": "1.4.2",
