@@ -22,6 +22,7 @@ import {
   requestComposerFocus,
   requestComposerText,
 } from "@/features/chat/model/composer-requests";
+import { CutoutIslandHost } from "@/features/cutout-island/components/cutout-island-host";
 import { setLiveActivityNavigator } from "@/features/live-activity/model/live-activity-link";
 import { HomeOnboardingProvider, useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import type { NotificationTarget, WorkflowTarget } from "@/features/push-notifications/push-notifications-native.types";
@@ -682,6 +683,7 @@ export default function AuthenticatedLayout() {
               <MermaidRendererHost />
               <AudioWaveformHost />
               <VoiceCallHost />
+              <CutoutIslandHost />
             </QueuedMessagesProvider>
           </AppDrawerShell>
         </OutboxProvider>
