@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { MobileAgentActivities } from "../../workspace/model/agent-activity";
 import type { MobileThreadWait } from "../../workspace/model/thread-waits";
-import { type CutoutIslandAgent, selectCutoutIslandActivity } from "./cutout-island-activity";
+import {
+  type CutoutIslandAgent,
+  selectCutoutIslandActivities,
+  selectCutoutIslandActivity,
+} from "./cutout-island-activity";
 
 interface Agent extends CutoutIslandAgent {
   name: string;
@@ -296,5 +300,16 @@ describe("selectCutoutIslandActivity", () => {
       serverId: "s1",
     });
     expect(selected?.agent.name).toBe("Ada");
+  });
+
+  it("returns every active agent so the island can list several at once", () => {
+    const selected = selectCutoutIslandActivities(
+      AGENTS,
+      SERVERS,
+      live({ workingAgentIdsByServer: { s1: ["a1", "a3"], s2: ["a2"] } }),
+      undefined,
+    );
+    expect(selected.map((activity) => activity.agent.name)).toEqual(["Ada", "Linus", "Grace"]);
+    expect(selected.every((activity) => activity.phase === "working")).toBe(true);
   });
 });

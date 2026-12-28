@@ -8,7 +8,7 @@ import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import {
   type CutoutIslandActivity,
   type CutoutIslandShownAgent,
-  selectCutoutIslandActivity,
+  selectCutoutIslandActivities,
 } from "../model/cutout-island-activity";
 import {
   type CutoutIslandSnapshot,
@@ -36,7 +36,7 @@ function useShownAgent(): CutoutIslandShownAgent | undefined {
   return { agentId, serverId: firstParam(params.serverId) ?? null };
 }
 
-function useIslandActivity(shown: CutoutIslandShownAgent | undefined) {
+function useIslandActivities(shown: CutoutIslandShownAgent | undefined) {
   const agents = useMobileWorkspaceSelector((state) => state.agents);
   const servers = useMobileWorkspaceSelector((state) => state.servers);
   const liveState = useMobileWorkspaceSelector((state) => state.liveState);
@@ -49,7 +49,7 @@ function useIslandActivity(shown: CutoutIslandShownAgent | undefined) {
     live: LiveWorkspaceState;
     shownAgentId: string | undefined;
     shownServerId: string | null | undefined;
-    value: CutoutIslandActivity<MobileAgent> | null;
+    value: readonly CutoutIslandActivity<MobileAgent>[];
   } | null>(null);
   const select = useCallback(() => {
     const live = liveState.get();
@@ -63,7 +63,7 @@ function useIslandActivity(shown: CutoutIslandShownAgent | undefined) {
       previous.shownServerId === shownServerId
     )
       return previous.value;
-    const value = selectCutoutIslandActivity(
+    const value = selectCutoutIslandActivities(
       agents,
       servers,
       live,
@@ -90,7 +90,8 @@ function snapshotOf(activity: CutoutIslandActivity<MobileAgent> | null): CutoutI
 export function useCutoutIsland() {
   const foreground = useAppForeground();
   const shown = useShownAgent();
-  const activity = useIslandActivity(shown);
+  const activities = useIslandActivities(shown);
+  const activity = activities[0] ?? null;
   const snapshot = useMemo(() => snapshotOf(activity), [activity]);
   const [island, setIsland] = useState<CutoutIslandState | null>(null);
 
@@ -119,5 +120,5 @@ export function useCutoutIsland() {
     setIsland((current) => reduceCutoutIsland(current, { type: "toggle", now: Date.now() }));
   }, []);
 
-  return { island, toggle };
+  return { island, toggle, activities };
 }

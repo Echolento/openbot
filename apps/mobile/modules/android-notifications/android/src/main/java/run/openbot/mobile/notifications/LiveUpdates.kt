@@ -16,8 +16,12 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -49,9 +53,16 @@ internal object LiveUpdates {
   private const val STALE_TINT = "#8E8E93"
   private const val MAX_ACTIONS = 3
   private const val AVATAR_PIXELS = 192
+  private const val OVERLAY_PREFS = "openbot.cutout-overlay"
+  private const val OVERLAY_ENABLED = "enabled"
+  private const val OVERLAY_STRINGS = "strings"
+  private val mainHandler = Handler(Looper.getMainLooper())
 
   @Volatile
   var voiceCallCommands: ((command: String, callId: String) -> Unit)? = null
+
+  @Volatile
+  var overlayListener: (() -> Unit)? = null
 
   private val lock = Any()
 
@@ -94,7 +105,84 @@ internal object LiveUpdates {
       NotificationManagerCompat.from(context).cancel(AGENT_NOTIFICATION_ID)
       cancelStale(context, KIND_AGENT)
       File(context.filesDir, AGENT_STATE_FILE).delete()
+      notifyOverlay(context)
     }
+  }
+
+  fun currentAgentProps(context: Context): JSONObject? =
+    synchronized(lock) { readState(context, AGENT_STATE_FILE)?.optJSONObject("props") }
+
+  fun cutoutOverlayEnabled(context: Context): Boolean =
+    context.getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE).getBoolean(OVERLAY_ENABLED, false)
+
+  fun cutoutOverlayStrings(context: Context): JSONObject? =
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .getString(OVERLAY_STRINGS, null)
+      ?.let {
+        try {
+          JSONObject(it)
+        } catch (_: JSONException) {
+          null
+        }
+      }
+
+  fun setCutoutOverlayStrings(context: Context, values: String) {
+    try {
+      JSONObject(values)
+    } catch (_: JSONException) {
+      return
+    }
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putString(OVERLAY_STRINGS, values)
+      .apply()
+    notifyOverlay(context)
+  }
+
+  fun setCutoutOverlayEnabled(context: Context, enabled: Boolean) {
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putBoolean(OVERLAY_ENABLED, enabled)
+      .apply()
+    syncCutoutOverlay(context)
+  }
+
+  fun syncCutoutOverlay(context: Context) {
+    val app = context.applicationContext
+    val service = Intent(app, CutoutOverlayService::class.java)
+    if (!cutoutOverlayEnabled(app) || !Settings.canDrawOverlays(app)) {
+      app.stopService(service)
+      return
+    }
+    try {
+      ContextCompat.startForegroundService(app, service)
+    } catch (_: Exception) {
+      // Android may refuse a background start; the next foreground sync will try again.
+    }
+  }
+
+  fun canDrawCutoutOverlay(context: Context): Boolean = Settings.canDrawOverlays(context)
+
+  fun openCutoutOverlaySettings(context: Context) {
+    try {
+      val intent =
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+    } catch (_: Exception) {
+      try {
+        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      } catch (_: Exception) {
+        return
+      }
+    }
+  }
+
+  private fun notifyOverlay(context: Context) {
+    mainHandler.post { overlayListener?.invoke() }
   }
 
   fun applyPush(context: Context, data: Map<String, String>) {
@@ -116,6 +204,7 @@ internal object LiveUpdates {
             .put(CLOCK_KEY, clockKey(context))
             .put("endedByHost", true),
         )
+        notifyOverlay(context)
         return
       }
       val sealed = data["sealed"] ?: return
@@ -201,6 +290,7 @@ internal object LiveUpdates {
       agentNotification(context, props, startedAt, stale),
     )
     if (stale) cancelStale(context, KIND_AGENT) else scheduleStale(context, KIND_AGENT, staleAt)
+    notifyOverlay(context)
   }
 
   private fun agentNotification(context: Context, props: JSONObject, startedAt: Long, stale: Boolean): Notification {

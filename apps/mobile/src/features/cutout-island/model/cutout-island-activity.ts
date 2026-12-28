@@ -61,12 +61,12 @@ function shownMatches(agent: CutoutIslandAgent, shown: CutoutIslandShownAgent | 
   return !shown.serverId || agent.serverId === shown.serverId;
 }
 
-export function selectCutoutIslandActivity<Agent extends CutoutIslandAgent>(
+export function selectCutoutIslandActivities<Agent extends CutoutIslandAgent>(
   agents: readonly Agent[],
   servers: readonly CutoutIslandServer[],
   live: IslandLiveState,
   shown?: CutoutIslandShownAgent,
-): CutoutIslandActivity<Agent> | null {
+): CutoutIslandActivity<Agent>[] {
   const agentsByKey = new Map<string, Agent>();
   for (const agent of agents) agentsByKey.set(agentKey(agent.serverId, agent.id), agent);
 
@@ -118,17 +118,33 @@ export function selectCutoutIslandActivity<Agent extends CutoutIslandAgent>(
   }
 
   const active = [...candidates.values()];
-  if (active.length === 0) return null;
+  if (active.length === 0) return [];
 
   const shownCandidate = active.find((candidate) => shownMatches(candidate.agent, shown));
-  const waiting = active.filter((candidate) => candidate.phase === "waiting");
+  const ordered: CutoutIslandActivity<Agent>[] = [];
+  const add = (candidate: CutoutIslandActivity<Agent> | undefined) => {
+    if (candidate && !ordered.includes(candidate)) ordered.push(candidate);
+  };
+  const waiting = active
+    .filter((candidate) => candidate.phase === "waiting")
+    .sort((left, right) => WAIT_PRIORITY[left.reason ?? "question"] - WAIT_PRIORITY[right.reason ?? "question"]);
   if (waiting.length > 0) {
-    const shownWaiting = shownCandidate?.phase === "waiting" ? shownCandidate : undefined;
-    if (shownWaiting) return shownWaiting;
-    return waiting.reduce((best, candidate) =>
-      WAIT_PRIORITY[candidate.reason ?? "question"] < WAIT_PRIORITY[best.reason ?? "question"] ? candidate : best,
-    );
+    if (shownCandidate?.phase === "waiting") add(shownCandidate);
+    for (const candidate of waiting) add(candidate);
   }
-  if (shownCandidate) return shownCandidate;
-  return active.find((candidate) => candidate.phase === "responding") ?? active[0] ?? null;
+  add(shownCandidate);
+  for (const candidate of active) {
+    if (candidate.phase === "responding") add(candidate);
+  }
+  for (const candidate of active) add(candidate);
+  return ordered;
+}
+
+export function selectCutoutIslandActivity<Agent extends CutoutIslandAgent>(
+  agents: readonly Agent[],
+  servers: readonly CutoutIslandServer[],
+  live: IslandLiveState,
+  shown?: CutoutIslandShownAgent,
+): CutoutIslandActivity<Agent> | null {
+  return selectCutoutIslandActivities(agents, servers, live, shown)[0] ?? null;
 }

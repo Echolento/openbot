@@ -1,10 +1,18 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
-import { useEffect, useMemo, useRef } from "react";
-import { Linking } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Linking } from "react-native";
 import { useUniwind } from "uniwind";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { agentLiveActivity } from "@/features/live-activity/agent-live-activity";
+import {
+  canDrawCutoutOverlay,
+  cutoutOverlayAvailable,
+  cutoutOverlayEnabled,
+  openCutoutOverlaySettings,
+  setCutoutOverlayEnabled,
+  syncCutoutOverlay,
+} from "@/features/live-activity/model/cutout-overlay";
 import { NotificationExceptionEditor } from "@/features/push-notifications/components/notification-exception-editor";
 import { NotificationMatrix } from "@/features/push-notifications/components/notification-matrix";
 import { NotificationRulesSettings } from "@/features/push-notifications/components/notification-rules-settings";
@@ -32,6 +40,28 @@ export function NotificationsSettingsScreen() {
   const pushFailure = useSaveFailure();
   const liveActivitiesFailure = useSaveFailure();
   const awaitingPermission = useRef(false);
+  const overlayAvailable = isAndroid && cutoutOverlayAvailable();
+  const [overlayEnabled, setOverlayEnabledState] = useState(() => overlayAvailable && cutoutOverlayEnabled());
+  const refreshOverlay = useCallback(() => {
+    if (!overlayAvailable) return;
+    const permitted = canDrawCutoutOverlay();
+    const wanted = cutoutOverlayEnabled();
+    if (wanted && !permitted) {
+      setCutoutOverlayEnabled(false);
+      setOverlayEnabledState(false);
+      return;
+    }
+    syncCutoutOverlay();
+    setOverlayEnabledState(wanted && permitted);
+  }, [overlayAvailable]);
+  useEffect(() => {
+    if (!overlayAvailable) return;
+    refreshOverlay();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshOverlay();
+    });
+    return () => subscription.remove();
+  }, [overlayAvailable, refreshOverlay]);
   const dark = theme === "dark";
   const busy = !preference.ready || preference.saving;
   const denied = preference.enabled && preference.permission === "denied";
@@ -86,6 +116,19 @@ export function NotificationsSettingsScreen() {
   function saveLiveActivities(enabled: boolean) {
     liveActivitiesFailure.clear();
     void saveLiveActivitiesPreference(enabled).catch(liveActivitiesFailure.fail);
+  }
+
+  function changeOverlay(enabled: boolean) {
+    if (!overlayAvailable) return;
+    if (enabled && !canDrawCutoutOverlay()) {
+      setCutoutOverlayEnabled(true);
+      setOverlayEnabledState(true);
+      openCutoutOverlaySettings();
+      return;
+    }
+    setCutoutOverlayEnabled(enabled);
+    setOverlayEnabledState(enabled);
+    refreshOverlay();
   }
 
   if (serverId && agentId && canSetNotificationRules(serverId))
@@ -173,7 +216,10 @@ export function NotificationsSettingsScreen() {
         <SettingsSection
           title={t(isAndroid ? "mobile.settings.liveUpdates.title" : "mobile.settings.liveActivities.title")}
           failure={liveActivitiesFailure.failure}
-          footer={t(isAndroid ? "mobile.settings.liveUpdates.footer" : "mobile.settings.liveActivities.footer")}
+          footer={
+            t(isAndroid ? "mobile.settings.liveUpdates.footer" : "mobile.settings.liveActivities.footer") +
+            (overlayAvailable ? `\n\n${t("mobile.settings.liveUpdates.overlayFooter")}` : "")
+          }
         >
           <SettingsRow>
             <SettingsSwitch
@@ -187,6 +233,17 @@ export function NotificationsSettingsScreen() {
               }}
             />
           </SettingsRow>
+          {overlayAvailable ? (
+            <SettingsRow>
+              <SettingsSwitch
+                value={overlayEnabled}
+                disabled={!liveActivities.ready || liveActivities.saving}
+                label={t("mobile.settings.liveUpdates.overlayToggle")}
+                dark={dark}
+                onValueChange={changeOverlay}
+              />
+            </SettingsRow>
+          ) : null}
           {liveActivitiesFailure.failure ? (
             <SettingsRow
               disabled={liveActivities.saving}

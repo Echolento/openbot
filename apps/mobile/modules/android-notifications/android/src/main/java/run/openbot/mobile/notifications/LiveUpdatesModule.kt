@@ -18,6 +18,7 @@ class LiveUpdatesModule : Module() {
       LiveUpdates.voiceCallCommands = { command, callId ->
         sendEvent("onVoiceCallCommand", mapOf("command" to command, "callId" to callId))
       }
+      appContext.reactContext?.let { LiveUpdates.syncCutoutOverlay(it) }
     }
 
     OnDestroy {
@@ -58,6 +59,30 @@ class LiveUpdatesModule : Module() {
 
     Function("endVoiceCall") {
       LiveUpdates.endVoiceCall(context)
+    }
+
+    Function("syncCutoutOverlay") {
+      LiveUpdates.syncCutoutOverlay(context)
+    }
+
+    Function("setCutoutOverlayStrings") { values: String ->
+      LiveUpdates.setCutoutOverlayStrings(context, values)
+    }
+
+    Function("setCutoutOverlayEnabled") { enabled: Boolean ->
+      LiveUpdates.setCutoutOverlayEnabled(context, enabled)
+    }
+
+    Function("cutoutOverlayEnabled") {
+      LiveUpdates.cutoutOverlayEnabled(context)
+    }
+
+    Function("canDrawCutoutOverlay") {
+      LiveUpdates.canDrawCutoutOverlay(context)
+    }
+
+    Function("openCutoutOverlaySettings") {
+      LiveUpdates.openCutoutOverlaySettings(context)
     }
   }
 }

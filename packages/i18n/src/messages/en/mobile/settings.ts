@@ -344,6 +344,11 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.liveUpdates.footer":
     "Shows agent work, messages, questions, and approvals in the status bar and on the lock screen.",
   "mobile.settings.liveUpdates.retry": "Retry saving live updates setting",
+  "mobile.settings.liveUpdates.overlayToggle": "Show over other apps",
+  "mobile.settings.liveUpdates.overlayFooter":
+    "Shows the cutout island while you use other apps. Android keeps ordinary overlays off the lock screen.",
+  "mobile.settings.liveUpdates.overlayChannel": "Cutout island",
+  "mobile.settings.liveUpdates.overlayHint": "Agent activity is showing around the camera cutout",
   "mobile.settings.notifications.title": "Notifications",
   "mobile.settings.notifications.toggle": "Allow notifications",
   "mobile.settings.notifications.denied": "Notifications for OpenBot are off in iOS Settings.",

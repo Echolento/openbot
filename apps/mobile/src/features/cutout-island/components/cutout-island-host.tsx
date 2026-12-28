@@ -1,7 +1,7 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import { StatusBar } from "expo-status-bar";
 import { Typography } from "heroui-native";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -17,10 +17,17 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
+import {
+  cutoutOverlayActive,
+  subscribeCutoutOverlay,
+  syncCutoutOverlay,
+} from "@/features/live-activity/model/cutout-overlay";
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { useLoopingMotion, useReducedMotion } from "@/shared/lib/motion";
 import { type MobileText, useText } from "@/shared/lib/text";
+import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { Check, CircleAlert, CircleQuestionMark, LoaderCircle } from "@/shared/ui/icons";
+import type { CutoutIslandActivity } from "../model/cutout-island-activity";
 import { CUTOUT_ISLAND_AVATAR_SIZE, cutoutIslandGeometry } from "../model/cutout-island-geometry";
 import type { CutoutIslandPhase, CutoutIslandState, CutoutIslandWaitReason } from "../model/cutout-island-state";
 import { useCutoutIsland } from "./use-cutout-island";
@@ -77,7 +84,12 @@ function detailLabel(state: CutoutIslandState, agentName: string, t: MobileText[
 }
 
 export function CutoutIslandHost() {
-  const { island, toggle } = useCutoutIsland();
+  const foreground = useAppForeground();
+  const overlayActive = useSyncExternalStore(subscribeCutoutOverlay, cutoutOverlayActive, () => false);
+  useEffect(() => {
+    if (foreground) syncCutoutOverlay();
+  }, [foreground]);
+  const { island, toggle, activities } = useCutoutIsland();
   const agent = useMobileWorkspaceSelector((workspace) => {
     if (!island) return null;
     return (
@@ -85,17 +97,19 @@ export function CutoutIslandHost() {
       null
     );
   });
-  if (!island || !agent) return null;
-  return <CutoutIsland island={island} agent={agent} onToggle={toggle} />;
+  if (overlayActive || !island || !agent) return null;
+  return <CutoutIsland island={island} agent={agent} activities={activities} onToggle={toggle} />;
 }
 
 function CutoutIsland({
   island,
   agent,
+  activities,
   onToggle,
 }: {
   island: CutoutIslandState;
   agent: MobileAgent;
+  activities: readonly CutoutIslandActivity<MobileAgent>[];
   onToggle: () => void;
 }) {
   const { t } = useText();
@@ -128,6 +142,15 @@ function CutoutIsland({
   const accessibilityHint = expanded
     ? t("mobile.liveActivity.cutout.collapseHint")
     : t("mobile.liveActivity.cutout.expandHint");
+  const multiAgent = island.phase !== "done" && activities.length > 1;
+  const overflowCount = Math.max(0, activities.length - 3);
+  const multiRows = Math.min(activities.length, 3) + (overflowCount > 0 ? 1 : 0);
+  const expandedHeight = multiAgent
+    ? Math.max(
+        geometry.expanded.height,
+        geometry.expandedContentTop + multiRows * 20 + Math.max(0, multiRows - 1) * 4 + 12,
+      )
+    : geometry.expanded.height;
 
   useEffect(() => {
     const target = expanded ? 1 : 0;
@@ -154,7 +177,7 @@ function CutoutIsland({
       left: interpolate(progress, [0, 1], [geometry.compact.left, geometry.expanded.left], Extrapolation.CLAMP),
       top: interpolate(progress, [0, 1], [geometry.compact.top, geometry.expanded.top], Extrapolation.CLAMP),
       width: interpolate(progress, [0, 1], [geometry.compact.width, geometry.expanded.width], Extrapolation.CLAMP),
-      height: interpolate(progress, [0, 1], [geometry.compact.height, geometry.expanded.height], Extrapolation.CLAMP),
+      height: interpolate(progress, [0, 1], [geometry.compact.height, expandedHeight], Extrapolation.CLAMP),
       borderRadius: interpolate(progress, [0, 1], [geometry.compact.height / 2, EXPANDED_RADIUS], Extrapolation.CLAMP),
     };
   });
@@ -213,7 +236,15 @@ function CutoutIsland({
             />
           </View>
           <View style={[styles.compactSlot, { left: geometry.compactGlyphLeft, top: compactSlotTop }]}>
-            <CompactGlyph phase={island.phase} reason={island.reason} color={badgeColor} />
+            {multiAgent ? (
+              <View style={[styles.countBadge, { backgroundColor: badgeBackground }]}>
+                <Typography.Paragraph type="body-xs" style={[styles.countText, { color: badgeColor }]}>
+                  {activities.length}
+                </Typography.Paragraph>
+              </View>
+            ) : (
+              <CompactGlyph phase={island.phase} reason={island.reason} color={badgeColor} />
+            )}
           </View>
         </Animated.View>
         <Pressable
@@ -234,50 +265,93 @@ function CutoutIsland({
           <Animated.View
             pointerEvents="none"
             style={[
-              styles.expandedContent,
+              multiAgent ? styles.multiList : styles.expandedContent,
               {
                 top: geometry.expandedContentTop,
                 left: EXPANDED_PADDING_X,
                 right: EXPANDED_PADDING_X,
-                bottom: EXPANDED_PADDING_BOTTOM,
               },
+              !multiAgent ? { bottom: EXPANDED_PADDING_BOTTOM } : null,
               expandedLayerStyle,
             ]}
           >
-            <BloubAvatarPreview
-              serverId={agent.serverId}
-              seed={agent.avatarSeed}
-              hue={agent.avatarHue}
-              color={agent.avatarColor}
-              avatarUrl={agent.avatarUrl}
-              size={EXPANDED_AVATAR_SIZE}
-              mood={avatarMoodFor(island.phase)}
-              animateIdle={false}
-            />
-            <View style={styles.expandedCopy}>
-              <View style={styles.titleRow}>
-                <Typography.Paragraph numberOfLines={1} type="body-sm" style={styles.name}>
-                  {agent.name}
-                </Typography.Paragraph>
-                <View style={[styles.badge, { backgroundColor: badgeBackground }]}>
+            {multiAgent ? (
+              <>
+                {activities.slice(0, 3).map((activity) => (
+                  <View key={`${activity.agent.serverId}:${activity.agent.id}`} style={styles.agentRow}>
+                    <BloubAvatarPreview
+                      serverId={activity.agent.serverId}
+                      seed={activity.agent.avatarSeed}
+                      hue={activity.agent.avatarHue}
+                      color={activity.agent.avatarColor}
+                      avatarUrl={activity.agent.avatarUrl}
+                      size={20}
+                      mood={avatarMoodFor(activity.phase)}
+                      animateIdle={false}
+                    />
+                    <Typography.Paragraph numberOfLines={1} type="body-sm" style={styles.rowName}>
+                      {activity.agent.name}
+                    </Typography.Paragraph>
+                    <View style={[styles.badge, { backgroundColor: ISLAND_BADGE_BACKGROUND[activity.phase] }]}>
+                      <Typography.Paragraph
+                        numberOfLines={1}
+                        type="body-xs"
+                        style={[styles.badgeText, { color: ISLAND_BADGE_TEXT[activity.phase] }]}
+                      >
+                        {statusLabel(activity.phase, activity.reason, t)}
+                      </Typography.Paragraph>
+                    </View>
+                    {activity.detail?.trim() ? (
+                      <Typography.Paragraph numberOfLines={1} type="body-xs" style={styles.rowDetail}>
+                        {activity.detail.trim()}
+                      </Typography.Paragraph>
+                    ) : null}
+                  </View>
+                ))}
+                {overflowCount > 0 ? (
+                  <Typography.Paragraph numberOfLines={1} type="body-xs" style={styles.moreAgents}>
+                    {t("mobile.liveActivity.moreChats", { count: overflowCount })}
+                  </Typography.Paragraph>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <BloubAvatarPreview
+                  serverId={agent.serverId}
+                  seed={agent.avatarSeed}
+                  hue={agent.avatarHue}
+                  color={agent.avatarColor}
+                  avatarUrl={agent.avatarUrl}
+                  size={EXPANDED_AVATAR_SIZE}
+                  mood={avatarMoodFor(island.phase)}
+                  animateIdle={false}
+                />
+                <View style={styles.expandedCopy}>
+                  <View style={styles.titleRow}>
+                    <Typography.Paragraph numberOfLines={1} type="body-sm" style={styles.name}>
+                      {agent.name}
+                    </Typography.Paragraph>
+                    <View style={[styles.badge, { backgroundColor: badgeBackground }]}>
+                      <Typography.Paragraph
+                        numberOfLines={1}
+                        type="body-xs"
+                        style={[styles.badgeText, { color: badgeColor }]}
+                      >
+                        {status}
+                      </Typography.Paragraph>
+                    </View>
+                  </View>
                   <Typography.Paragraph
-                    numberOfLines={1}
+                    numberOfLines={2}
                     type="body-xs"
-                    style={[styles.badgeText, { color: badgeColor }]}
+                    accessibilityLiveRegion="polite"
+                    style={styles.detail}
                   >
-                    {status}
+                    {detail}
                   </Typography.Paragraph>
                 </View>
-              </View>
-              <Typography.Paragraph
-                numberOfLines={2}
-                type="body-xs"
-                accessibilityLiveRegion="polite"
-                style={styles.detail}
-              >
-                {detail}
-              </Typography.Paragraph>
-            </View>
+              </>
+            )}
           </Animated.View>
         </Pressable>
       </Animated.View>
@@ -361,6 +435,43 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 12,
     position: "absolute",
+  },
+  multiList: {
+    gap: 4,
+    position: "absolute",
+  },
+  agentRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 6,
+    height: 20,
+  },
+  rowName: {
+    color: ISLAND_INK,
+    flexShrink: 0,
+    fontWeight: "600",
+    maxWidth: 96,
+  },
+  rowDetail: {
+    color: ISLAND_MUTED,
+    flex: 1,
+    minWidth: 0,
+  },
+  moreAgents: {
+    color: ISLAND_MUTED,
+    marginLeft: 26,
+  },
+  countBadge: {
+    alignItems: "center",
+    borderRadius: 999,
+    height: 22,
+    justifyContent: "center",
+    width: 22,
+  },
+  countText: {
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 14,
   },
   expandedCopy: {
     flex: 1,
