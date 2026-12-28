@@ -56,7 +56,7 @@ internal data class CutoutOverlayGeometry(
 )
 
 private const val TEXT_WHITE = -0x1
-private const val TEXT_MUTED = -0x48000000
+private const val TEXT_MUTED = -0x47000001
 private const val WORKING_TEXT = -0x3c3301
 private const val WORKING_BG = 0x526960F1
 private const val MESSAGE_TEXT = -0x382401

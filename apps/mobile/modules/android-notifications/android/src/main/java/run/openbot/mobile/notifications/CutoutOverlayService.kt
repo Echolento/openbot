@@ -435,9 +435,9 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager, stac
   val compactWidth = max(dp(108f), rect.width() + 2 * earWidthNeeded)
   val compactHeight = max(dp(40f), rect.height() + dp(20f))
   val statusBottom = max(statusHeight, statusInset)
-  // Sit close to the camera cutout. The top edge overlaps the lower status bar, while the body and
-  // centre of the pill stay below it so taps are not swallowed by the status bar window.
-  val pillTop = max(0, statusBottom - dp(12f))
+  // Center the pill on the camera cutout. The compact window extends an invisible touch area below
+  // the status bar, where touches are not taken by the status bar window.
+  val pillTop = max(0, (cutoutCenterY - compactHeight / 2f).roundToInt())
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)
@@ -457,7 +457,7 @@ private fun overlayGeometry(context: Context, windowManager: WindowManager, stac
       .coerceIn(slotInset, max(slotInset, slotMaximum))
   val earWidth = (compactWidth - rect.width()) / 2f
   val stackLeft = max(dp(4f), ((earWidth - stackWidth) / 2f).roundToInt())
-  val compactTouchHeight = compactHeight
+  val compactTouchHeight = max(compactHeight, statusBottom - pillTop + dp(32f))
   val expandedWidth = max(compactWidth, min(dp(372f), max(0, screenWidth - dp(24f))))
   val expandedEdge = max(0, min(dp(12f), (screenWidth - expandedWidth) / 2))
   val expandedLeft =
