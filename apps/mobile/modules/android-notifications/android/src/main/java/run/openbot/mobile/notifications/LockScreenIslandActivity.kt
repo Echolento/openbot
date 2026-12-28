@@ -62,7 +62,7 @@ class LockScreenIslandActivity : Activity() {
         context = this,
         onToggle = { toggle() },
         onOutside = { collapse() },
-        onMorph = { left, width, height -> updateMorphFrame(left, width, height) },
+        onMorph = { left, top, width, height -> updateMorphFrame(left, top, width, height) },
       )
     view = overlay
     setContentView(overlay)
@@ -173,17 +173,17 @@ class LockScreenIslandActivity : Activity() {
     val current = props ?: return
     val overlay = view ?: return
     val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-    val geometry = overlayGeometry(this, wm, current, strings, done)
-    val rowCount = if (done) 1 else overlayRowCount(current)
-    val width = if (expanded) geometry.expandedWidth else geometry.compactWidth
-    val height = if (expanded) overlayExpandedHeight(this, geometry, rowCount) else geometry.compactTouchHeight
-    val left = if (expanded) geometry.expandedLeft else geometry.compactLeft
+    val geometry = overlayGeometry(this, wm, current, strings, done, lockScreen = true)
+    val state = if (expanded) STATE_CARD else STATE_TRAY
+    val bounds = geometry.stateBounds(state)
+    val width = bounds.width
+    val height = bounds.height
     val params = window.attributes
     params.width = width
     params.height = height
     params.gravity = Gravity.TOP or Gravity.START
-    params.x = left
-    params.y = geometry.pillTop
+    params.x = bounds.left
+    params.y = bounds.top
     params.format = PixelFormat.TRANSLUCENT
     params.flags =
       params.flags or
@@ -201,12 +201,13 @@ class LockScreenIslandActivity : Activity() {
     }
     window.attributes = params
     window.setLayout(width, height)
-    overlay.render(geometry, expanded, done, current, avatar, strings)
+    overlay.render(geometry, state, done, current, avatar, strings)
   }
 
-  private fun updateMorphFrame(left: Int, width: Int, height: Int) {
+  private fun updateMorphFrame(left: Int, top: Int, width: Int, height: Int) {
     val params = window.attributes
     params.x = left
+    params.y = top
     params.width = width
     params.height = height
     window.attributes = params
