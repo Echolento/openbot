@@ -102,9 +102,9 @@ internal fun overlaySemibold(): Typeface =
 internal object CompactIsland {
   const val EDGE_PADDING_DP = 12f
   const val PILL_HEIGHT_DP = 32f
-  const val AVATAR_DP = 20f
-  const val AVATAR_STEP_DP = 14f
-  const val AVATAR_GAP_DP = 6f
+  const val AVATAR_DP = 26f
+  const val AVATAR_STEP_DP = 19f
+  const val AVATAR_GAP_DP = 8f
   const val NAME_MAX_WIDTH_DP = 72f
   const val NAME_TEXT_SP = 13f
   const val BADGE_HEIGHT_DP = 22f
