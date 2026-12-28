@@ -47,11 +47,10 @@ export function NotificationsSettingsScreen() {
     const permitted = canDrawCutoutOverlay();
     const wanted = cutoutOverlayEnabled();
     if (wanted && !permitted) {
-      setCutoutOverlayEnabled(false);
       setOverlayEnabledState(false);
       return;
     }
-    syncCutoutOverlay();
+    if (wanted) syncCutoutOverlay();
     setOverlayEnabledState(wanted && permitted);
   }, [overlayAvailable]);
   useEffect(() => {
