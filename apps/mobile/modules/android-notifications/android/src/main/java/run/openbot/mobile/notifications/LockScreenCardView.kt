@@ -129,9 +129,8 @@ internal fun lockScreenGeometry(
       .roundToInt()
       .coerceIn(dp(12f), max(dp(12f), screenWidth - cardWidth - dp(12f)))
   val cardHeight = max(dp(96f), lockCardHeight(context, rowCount))
-  // Start at the camera's bottom quarter mark so the black island overlaps the lower part of
-  // the hole and flows down the lock screen like an iPhone Dynamic Island.
-  val cardTop = if (cutout != null && !cutout.isEmpty) cutoutQuarterTop(cutout) else 0
+  // Start at the very top so the black card merges with the camera hole.
+  val cardTop = 0
 
   val mode = props.optString("mode")
   val multi = rowCount > 1

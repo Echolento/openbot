@@ -73,7 +73,7 @@ jobs:
           bunx expo prebuild --platform android --no-install
           ls android/app
 
-      - name: Sign with the fixed test key and set versionCode 26
+      - name: Sign with the fixed test key and set versionCode 27
         working-directory: apps/mobile/android
         shell: bash
         env:
@@ -85,7 +85,7 @@ jobs:
           p = 'app/build.gradle'
           s = open(p).read()
           m = re.search(r'versionCode\s+(\d+)', s)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 26', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 27', s, count=1)
           s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.4.19"', s, count=1)
           signing = """
             release {
@@ -124,7 +124,7 @@ jobs:
           ls -l "$APK_PATH"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK_PATH"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK_PATH" | grep -E "^package:|native-code" | head -3
-          gh release upload cutout-island-test-2026-12-28 "$APK_PATH#openbot-nowbar-test.apk" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload cutout-island-test-2026-12-28 "$APK_PATH#openbot-nowbar-test-27.apk" --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Save APK artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

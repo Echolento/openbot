@@ -512,9 +512,6 @@ class CutoutOverlayService : Service() {
   }
 }
 
-/** Vertical screen position at the bottom quarter mark of the camera cutout. */
-internal fun cutoutQuarterTop(rect: Rect): Int = max(0, rect.bottom - rect.height() / 4)
-
 internal fun overlayGeometry(
   context: Context,
   windowManager: WindowManager,
@@ -558,11 +555,11 @@ internal fun overlayGeometry(
   val compactHeight = max(dp(20f), (basePillHeight.toFloat() * heightScale).roundToInt())
   val compactWidth = max(dp(64f), (basePillWidth.toFloat() * widthScale).roundToInt())
   val statusBottom = max(statusHeight, statusInset)
-  // Like an iPhone Dynamic Island, sit the pill slightly below the top edge: its top edge starts
-  // at the bottom quarter mark of the camera cutout, so the pill overlaps only the lower part of
-  // the hole and flows down into the screen instead of covering the whole camera. The compact
-  // window extends an invisible touch area below the pill so touches still reach the overlay.
-  val pillTop = cutoutQuarterTop(rect)
+  // Sit the pill around the camera hole like a Dynamic Island: its bottom edge lines up with
+  // the cutout's lower bound (the status bar line), then lift it a further 10 px so it sits
+  // just above that line. The compact window extends an invisible touch area below the pill so
+  // touches still reach the overlay.
+  val pillTop = max(0, rect.bottom - compactHeight - 10)
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)
