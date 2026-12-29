@@ -421,16 +421,12 @@ internal class LockScreenCardView(
       val shown = min(max(list.length(), 1), 3)
       val size = dp(26f)
       val step = dp(18f)
-      var drewAny = false
       for (index in 0 until shown) {
         val item = list.optJSONObject(index)
-        val bitmap = item?.let { avatarBitmap(it.optString("avatar")) }
-        if (bitmap != null) {
-          drawLockAvatarCircle(canvas, bitmap, dp(15f) + size / 2f + step * index, centerY, size)
-          drewAny = true
-        }
+        val bitmap = item?.let { avatarBitmap(it.optString("avatar")) } ?: if (index == 0) avatar else null
+        val initial = cleanText(item?.optString("name").orEmpty()).trim().take(1).uppercase()
+        drawLockAvatarCircle(canvas, bitmap, dp(15f) + size / 2f + step * index, centerY, size, initial)
       }
-      if (!drewAny) drawLockAvatarCircle(canvas, avatar, dp(15f) + size / 2f, centerY, size)
     } else {
       val size = dp(28f)
       drawMascot(canvas, avatar, dp(15f) + size / 2f, centerY, size)
@@ -476,13 +472,22 @@ internal class LockScreenCardView(
     }
   }
 
-  private fun drawLockAvatarCircle(canvas: Canvas, bitmap: Bitmap?, cx: Float, cy: Float, size: Float) {
+  private fun drawLockAvatarCircle(canvas: Canvas, bitmap: Bitmap?, cx: Float, cy: Float, size: Float, initial: String = "") {
     val radius = size / 2f
     fillPaint.color = Color.BLACK
     canvas.drawCircle(cx, cy, radius, fillPaint)
     if (bitmap == null) {
       fillPaint.color = 0xFF2A2A2E.toInt()
       canvas.drawCircle(cx, cy, max(0f, radius - dp(1f)), fillPaint)
+      if (initial.isNotBlank()) {
+        rowPaint.color = TEXT_WHITE
+        rowPaint.textSize = sp(11f)
+        rowPaint.typeface = overlaySemibold()
+        rowPaint.textAlign = Paint.Align.CENTER
+        val baseline = cy - (rowPaint.fontMetrics.ascent + rowPaint.fontMetrics.descent) / 2f
+        canvas.drawText(initial, cx, baseline, rowPaint)
+        rowPaint.textAlign = Paint.Align.LEFT
+      }
       return
     }
     val inner = max(0f, radius - dp(1f))
@@ -727,6 +732,46 @@ internal class LockScreenCardView(
     return bitmap
   }
 
+  /** Laptop-style working list: faces in front, then each agent's name with its task underneath. */
+  private fun drawWorkingRows(
+    canvas: Canvas,
+    geometry: CutoutLockGeometry,
+    props: JSONObject,
+    rows: JSONArray,
+  ) {
+    val contentTop = geometry.contentTop.toFloat()
+    val count = min(rows.length(), 3)
+    val rowHeight = dp(36f)
+    val avatarSize = dp(28f)
+    val avatarLeft = dp(18f)
+    val nameX = avatarLeft + avatarSize + dp(11f)
+    val copyMax = max(0f, contentWidth - nameX - dp(18f))
+    var rowTop = contentTop + dp(4f)
+    for (index in 0 until count) {
+      val item = rows.optJSONObject(index) ?: continue
+      val name = cleanText(item.optString("name"))
+      val task = cleanText(item.optString("text"))
+      val bitmap = avatarBitmap(item.optString("avatar")) ?: if (index == 0) avatar else null
+      val initial = name.trim().take(1).uppercase()
+      drawLockAvatarCircle(canvas, bitmap, avatarLeft + avatarSize / 2f, rowTop + rowHeight / 2f, avatarSize, initial)
+
+      rowPaint.color = TEXT_WHITE
+      rowPaint.textSize = sp(13f)
+      rowPaint.typeface = overlaySemibold()
+      rowPaint.textAlign = Paint.Align.LEFT
+      val nameText = ellipsize(name, rowPaint, copyMax)
+      canvas.drawText(nameText, 0, nameText.length, nameX, rowTop + dp(15f), rowPaint)
+
+      rowDetailPaint.color = TEXT_MUTED
+      rowDetailPaint.textSize = sp(11.5f)
+      rowDetailPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+      rowDetailPaint.textAlign = Paint.Align.LEFT
+      val taskText = ellipsize(task, rowDetailPaint, copyMax)
+      canvas.drawText(taskText, 0, taskText.length, nameX, rowTop + dp(29f), rowDetailPaint)
+      rowTop += rowHeight
+    }
+  }
+
   private fun drawRows(
     canvas: Canvas,
     geometry: CutoutLockGeometry,
@@ -734,6 +779,10 @@ internal class LockScreenCardView(
     rows: JSONArray,
     agents: Boolean,
   ) {
+    if (!agents) {
+      drawWorkingRows(canvas, geometry, props, rows)
+      return
+    }
     val mode = props.optString("mode")
     val colors = colorsFor(mode, false)
     val contentTop = geometry.contentTop.toFloat()

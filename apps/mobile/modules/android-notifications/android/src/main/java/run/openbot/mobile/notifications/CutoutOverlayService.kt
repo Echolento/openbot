@@ -383,9 +383,8 @@ class CutoutOverlayService : Service() {
       hideOverlayWindow()
       return
     }
-    val rowCount = if (done) 1 else overlayRowCount(props)
     val geometry = overlayGeometry(this, windowManager, props, strings, done, appearance)
-    val expandedHeight = overlayExpandedHeight(this, geometry, rowCount)
+    val expandedHeight = overlayExpandedHeight(this, geometry, props, done)
     val width = if (expanded) geometry.expandedWidth else geometry.compactWidth
     val height = if (expanded) expandedHeight else geometry.compactTouchHeight
     val left = if (expanded) geometry.expandedLeft else geometry.compactLeft
@@ -609,12 +608,18 @@ internal fun overlayRowCount(props: JSONObject): Int {
 internal fun overlayExpandedHeight(
   context: Context,
   geometry: CutoutOverlayGeometry,
-  rowCount: Int,
+  props: JSONObject,
+  done: Boolean,
 ): Int {
   fun dp(value: Float): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
-  return if (rowCount > 1) {
-    max(dp(104f), geometry.expandedContentTop + dp(24f + 22f * min(rowCount, 3) + 12f))
-  } else {
-    max(dp(104f), geometry.expandedContentTop + dp(66f))
+  val mode = props.optString("mode")
+  val rows = props.optJSONArray("rows") ?: JSONArray()
+  val agents = props.optJSONArray("agents") ?: JSONArray()
+  return when {
+    !done && mode == "working" && rows.length() > 1 ->
+      max(dp(104f), geometry.expandedContentTop + dp(4f + 32f * min(rows.length(), 3) + 8f))
+    !done && mode == "message" && agents.length() > 1 ->
+      max(dp(104f), geometry.expandedContentTop + dp(24f + 22f * min(agents.length(), 3) + 12f))
+    else -> max(dp(104f), geometry.expandedContentTop + dp(66f))
   }
 }

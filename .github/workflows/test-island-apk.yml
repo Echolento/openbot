@@ -73,7 +73,7 @@ jobs:
           bunx expo prebuild --platform android --no-install
           ls android/app
 
-      - name: Sign with the fixed test key and set versionCode 28
+      - name: Sign with the fixed test key and set versionCode 29
         working-directory: apps/mobile/android
         shell: bash
         env:
@@ -85,7 +85,7 @@ jobs:
           p = 'app/build.gradle'
           s = open(p).read()
           m = re.search(r'versionCode\s+(\d+)', s)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 28', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 29', s, count=1)
           s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.4.19"', s, count=1)
           signing = """
             release {
@@ -112,8 +112,8 @@ jobs:
           trap 'kill $!' EXIT
           ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.parallel=false --stacktrace
           ls -lh app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/openbot-nowbar-test-28.apk"
-          echo "APK_PATH=$RUNNER_TEMP/openbot-nowbar-test-28.apk" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/openbot-nowbar-test-29.apk"
+          echo "APK_PATH=$RUNNER_TEMP/openbot-nowbar-test-29.apk" >> "$GITHUB_ENV"
 
       - name: Verify and publish APK to the test release
         shell: bash

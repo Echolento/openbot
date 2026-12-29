@@ -273,7 +273,7 @@ internal class CutoutOverlayView(
   private fun sp(value: Float): Float = value * scaledDensity
 
   private fun expandedHeightFor(geometry: CutoutOverlayGeometry, props: JSONObject): Int =
-    overlayExpandedHeight(context, geometry, if (done) 1 else overlayRowCount(props))
+    overlayExpandedHeight(context, geometry, props, done)
 
   private fun animateMorph(target: Float) {
     val previous = animator
@@ -432,9 +432,10 @@ internal class CutoutOverlayView(
       val step = dp(CompactIsland.AVATAR_STEP_DP)
       for (index in 0 until workingCount) {
         val item = rows?.optJSONObject(index) ?: continue
-        val bitmap = avatarBitmap(item.optString("avatar")) ?: continue
+        val bitmap = avatarBitmap(item.optString("avatar")) ?: if (index == 0) avatar else null
+        val initial = cleanText(item.optString("name")).trim().take(1).uppercase()
         val cx = left + avatarSize / 2f + step * index
-        drawAvatarCircle(canvas, bitmap, cx, centerY, avatarSize)
+        drawAvatarCircle(canvas, bitmap, cx, centerY, avatarSize, initial)
       }
     } else {
       val avatarSize = dp(CompactIsland.AVATAR_DP)
@@ -502,13 +503,22 @@ internal class CutoutOverlayView(
     }
   }
 
-  private fun drawAvatarCircle(canvas: Canvas, bitmap: Bitmap?, cx: Float, cy: Float, size: Float) {
+  private fun drawAvatarCircle(canvas: Canvas, bitmap: Bitmap?, cx: Float, cy: Float, size: Float, initial: String = "") {
     val radius = size / 2f
     fillPaint.color = Color.BLACK
     canvas.drawCircle(cx, cy, radius, fillPaint)
     if (bitmap == null) {
       fillPaint.color = 0xFF2A2A2E.toInt()
       canvas.drawCircle(cx, cy, max(0f, radius - dp(1f)), fillPaint)
+      if (initial.isNotBlank()) {
+        rowPaint.color = TEXT_WHITE
+        rowPaint.textSize = sp(10f)
+        rowPaint.typeface = overlaySemibold()
+        rowPaint.textAlign = Paint.Align.CENTER
+        val baseline = cy - (rowPaint.fontMetrics.ascent + rowPaint.fontMetrics.descent) / 2f
+        canvas.drawText(initial, cx, baseline, rowPaint)
+        rowPaint.textAlign = Paint.Align.LEFT
+      }
       return
     }
     val inner = max(0f, radius - dp(1f))
@@ -698,8 +708,54 @@ internal class CutoutOverlayView(
     if (rowAvatars.containsKey(name)) return rowAvatars[name]
     val file = File(File(context.filesDir, LiveUpdates.AVATAR_FOLDER), name)
     val bitmap = if (file.isFile) trimAvatarToSquare(NotificationAvatars.decode(file.path)) else null
-    rowAvatars[name] = bitmap
+    if (bitmap != null) rowAvatars[name] = bitmap
     return bitmap
+  }
+
+  /** Laptop-style working list: stacked faces, then each agent's name above its task. */
+  private fun drawWorkingRows(
+    canvas: Canvas,
+    geometry: CutoutOverlayGeometry,
+    props: JSONObject,
+    rows: JSONArray,
+  ) {
+    val contentTop = geometry.expandedContentTop.toFloat()
+    val count = min(rows.length(), 3)
+    val rowHeight = dp(32f)
+    val avatarSize = dp(26f)
+    val avatarLeft = dp(14f)
+    val nameX = avatarLeft + avatarSize + dp(10f)
+    val copyMax = max(0f, contentWidth - nameX - dp(16f))
+    var rowTop = contentTop + dp(4f)
+    for (index in 0 until count) {
+      val item = rows.optJSONObject(index) ?: continue
+      val name = cleanText(item.optString("name"))
+      val task = cleanText(item.optString("text"))
+      val bitmap = avatarBitmap(item.optString("avatar")) ?: if (index == 0) avatar else null
+      val initial = name.trim().take(1).uppercase()
+      val centerY = rowTop + rowHeight / 2f
+      drawAvatarCircle(canvas, bitmap, avatarLeft + avatarSize / 2f, centerY, avatarSize, initial)
+
+      rowPaint.color = TEXT_WHITE
+      rowPaint.textSize = sp(12.5f)
+      rowPaint.typeface = overlaySemibold()
+      rowPaint.textAlign = Paint.Align.LEFT
+      val nameText = ellipsize(name, rowPaint, copyMax)
+      canvas.drawText(nameText, 0, nameText.length, nameX, rowTop + dp(13.5f), rowPaint)
+
+      rowDetailPaint.color = TEXT_MUTED
+      rowDetailPaint.textSize = sp(11f)
+      rowDetailPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+      rowDetailPaint.textAlign = Paint.Align.LEFT
+      val taskText = ellipsize(task, rowDetailPaint, copyMax)
+      canvas.drawText(taskText, 0, taskText.length, nameX, rowTop + dp(26f), rowDetailPaint)
+
+      val rowUrl = item.optString("url").ifBlank { props.optString("tapUrl") }
+      if (rowUrl.isNotBlank()) {
+        tapTargets += TapTarget(0f, rowTop - dp(1f), contentWidth, rowTop + rowHeight - dp(1f), rowUrl)
+      }
+      rowTop += rowHeight
+    }
   }
 
   private fun drawRows(
@@ -709,6 +765,10 @@ internal class CutoutOverlayView(
     rows: JSONArray,
     agents: Boolean,
   ) {
+    if (!agents) {
+      drawWorkingRows(canvas, geometry, props, rows)
+      return
+    }
     val mode = props.optString("mode")
     val colors = colorsFor(mode, false)
     val contentTop = geometry.expandedContentTop.toFloat()
