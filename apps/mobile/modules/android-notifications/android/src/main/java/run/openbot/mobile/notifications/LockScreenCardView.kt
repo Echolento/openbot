@@ -139,17 +139,17 @@ internal fun lockScreenGeometry(
     typeface = overlaySemibold()
   }
   val nameWidth = if (name.isBlank()) 0f else min(namePaint.measureText(name), dp(96f).toFloat())
-  val leading =
+  val leading: Float =
     if (multi) {
-      dp(28f) + dp(18f) * (min(rowCount, 3) - 1)
+      dp(28f).toFloat() + dp(18f).toFloat() * (min(rowCount, 3) - 1)
     } else {
-      dp(28f) + if (name.isNotBlank()) dp(7f) + nameWidth else 0f
+      dp(28f).toFloat() + if (name.isNotBlank()) dp(7f).toFloat() + nameWidth else 0f
     }
   val label = if (done) strings.done else props.optString("label").ifBlank { "Working" }
   val badgeWidth = lockStatusPillWidth(context, label, 12f, 25f, 13f)
   val summaryHeight = dp(46f)
   val summaryWidth =
-    (dp(15f).toFloat() + leading + dp(8f) + badgeWidth + dp(12f))
+    (dp(15f).toFloat() + leading + dp(8f).toFloat() + badgeWidth + dp(12f).toFloat())
       .roundToInt()
       .coerceIn(dp(128f), max(dp(128f), screenWidth - dp(24f)))
   val summaryLeft =

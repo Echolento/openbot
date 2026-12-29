@@ -528,13 +528,13 @@ internal fun overlayGeometry(
   val compactScale = min(widthScale, heightScale)
   val basePillHeight = CompactIsland.pillHeight(context, rect.height().toFloat())
   val basePillWidth = CompactIsland.pillWidth(context, props, strings, done)
-  val compactHeight = max(dp(20f), (basePillHeight * heightScale).roundToInt())
-  val compactWidth = max(dp(64f), (basePillWidth * widthScale).roundToInt())
+  val compactHeight = max(dp(20f), (basePillHeight.toFloat() * heightScale).roundToInt())
+  val compactWidth = max(dp(64f), (basePillWidth.toFloat() * widthScale).roundToInt())
   val statusBottom = max(statusHeight, statusInset)
   // Raise the pill into the camera cutout so it sits like a Dynamic Island: its top quarter
   // overlaps the bottom of the cutout. The compact window extends an invisible touch area
   // below the pill so touches still reach the overlay.
-  val pillTop = max(0, (rect.bottom - compactHeight * 0.25f).roundToInt())
+  val pillTop = max(0, (rect.bottom - compactHeight.toFloat() * 0.25f).roundToInt())
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)
