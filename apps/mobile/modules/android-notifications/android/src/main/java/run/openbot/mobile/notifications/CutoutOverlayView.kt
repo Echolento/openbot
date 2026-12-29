@@ -59,7 +59,26 @@ internal data class CutoutOverlayGeometry(
   val compactGlyphLeft: Int,
   val compactTouchHeight: Int,
   val expandedContentTop: Int,
+  val compactScale: Float = 1f,
 )
+
+/** Width and height percentages for the compact over-app island, matching the laptop limits. */
+internal data class OverlayAppearance(
+  val widthPercent: Int = 100,
+  val heightPercent: Int = 100,
+) {
+  val widthScale: Float
+    get() = widthPercent.coerceIn(MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT) / 100f
+  val heightScale: Float
+    get() = heightPercent.coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT) / 100f
+
+  companion object {
+    const val MIN_WIDTH_PERCENT = 20
+    const val MAX_WIDTH_PERCENT = 130
+    const val MIN_HEIGHT_PERCENT = 75
+    const val MAX_HEIGHT_PERCENT = 125
+  }
+}
 
 internal const val TEXT_WHITE = -0x1
 internal const val TEXT_MUTED = -0x47000001
@@ -100,19 +119,19 @@ internal fun overlaySemibold(): Typeface =
 
 /** Measurements and strings shared by the closed overlay pill and its window layout. */
 internal object CompactIsland {
-  const val EDGE_PADDING_DP = 12f
-  const val PILL_HEIGHT_DP = 32f
-  const val AVATAR_DP = 26f
-  const val AVATAR_STEP_DP = 19f
-  const val AVATAR_GAP_DP = 8f
-  const val NAME_MAX_WIDTH_DP = 72f
-  const val NAME_TEXT_SP = 13f
-  const val BADGE_HEIGHT_DP = 22f
-  const val BADGE_ICON_DP = 12f
+  const val EDGE_PADDING_DP = 10f
+  const val PILL_HEIGHT_DP = 28f
+  const val AVATAR_DP = 22f
+  const val AVATAR_STEP_DP = 16f
+  const val AVATAR_GAP_DP = 6f
+  const val NAME_MAX_WIDTH_DP = 56f
+  const val NAME_TEXT_SP = 12.5f
+  const val BADGE_HEIGHT_DP = 19f
+  const val BADGE_ICON_DP = 11f
   const val BADGE_ICON_LEFT_DP = 6f
   const val BADGE_GAP_DP = 4f
-  const val BADGE_RIGHT_DP = 8f
-  const val BADGE_TEXT_SP = 13f
+  const val BADGE_RIGHT_DP = 7f
+  const val BADGE_TEXT_SP = 12f
   const val BADGE_CHROME_DP = BADGE_ICON_LEFT_DP + BADGE_ICON_DP + BADGE_GAP_DP + BADGE_RIGHT_DP
 
   fun dp(context: Context, value: Float): Float = value * context.resources.displayMetrics.density
@@ -131,7 +150,7 @@ internal object CompactIsland {
   }
 
   fun pillHeight(context: Context, cutoutHeightPx: Float): Int =
-    max(dp(context, PILL_HEIGHT_DP).roundToInt(), cutoutHeightPx.roundToInt() + dp(context, 2f).roundToInt())
+    max(dp(context, PILL_HEIGHT_DP).roundToInt(), dp(context, 22f).roundToInt())
 
   fun leadingWidth(context: Context, props: JSONObject): Float {
     val mode = props.optString("mode")
@@ -155,13 +174,11 @@ internal object CompactIsland {
     props: JSONObject,
     strings: CutoutOverlayStrings,
     done: Boolean,
-    cutoutWidthPx: Float,
   ): Int {
     val leading = dp(context, EDGE_PADDING_DP) + leadingWidth(context, props)
     val trailing = dp(context, EDGE_PADDING_DP) + badgeWidth(context, badgeText(props, strings, done))
-    val side = max(leading, trailing)
-    val minimum = dp(context, 192f)
-    return max(minimum, cutoutWidthPx + side * 2f).roundToInt()
+    val minimum = dp(context, 104f)
+    return max(minimum, leading + trailing + dp(context, 2f)).roundToInt()
   }
 }
 
@@ -323,7 +340,7 @@ internal class CutoutOverlayView(
     if (t <= 0.001f) {
       contentWidth = geometry.compactWidth.toFloat()
       contentHeight = geometry.compactHeight.toFloat()
-      drawCompact(canvas, geometry, props)
+      drawCompactFrame(canvas, geometry, props)
     } else if (t >= 0.999f) {
       if (expanded || done) {
         contentWidth = geometry.expandedWidth.toFloat()
@@ -332,7 +349,7 @@ internal class CutoutOverlayView(
       } else {
         contentWidth = geometry.compactWidth.toFloat()
         contentHeight = geometry.compactHeight.toFloat()
-        drawCompact(canvas, geometry, props)
+        drawCompactFrame(canvas, geometry, props)
       }
     } else {
       val w = lerp(geometry.compactWidth.toFloat(), geometry.expandedWidth.toFloat(), t)
@@ -344,10 +361,18 @@ internal class CutoutOverlayView(
       if (compactAlpha > 0.01f) {
         val layer = canvas.saveLayerAlpha(0f, 0f, w, cardH, (compactAlpha * 255f).roundToInt())
         canvas.clipPath(clip)
-        canvas.scale(w / geometry.compactWidth, cardH / geometry.compactHeight)
+        canvas.scale(
+          w / geometry.compactWidth * geometry.compactScale,
+          cardH / geometry.compactHeight * geometry.compactScale,
+        )
         contentWidth = geometry.compactWidth.toFloat()
         contentHeight = geometry.compactHeight.toFloat()
-        drawCompact(canvas, geometry, props)
+        drawCompactContent(
+          canvas,
+          geometry.compactWidth / geometry.compactScale,
+          geometry.compactHeight / geometry.compactScale,
+          props,
+        )
         canvas.restoreToCount(layer)
       }
       val expandedAlpha = smoothstep(0.35f, 0.85f, t)
@@ -369,11 +394,21 @@ internal class CutoutOverlayView(
     canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, fillPaint)
   }
 
-  private fun drawCompact(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
-    val pillHeight = geometry.compactHeight.toFloat()
-    val pillWidth = geometry.compactWidth.toFloat()
-    val radius = pillHeight / 2f
-    drawRoundBackground(canvas, geometry.compactWidth, geometry.compactHeight, radius)
+  private fun drawCompactFrame(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
+    drawRoundBackground(canvas, geometry.compactWidth, geometry.compactHeight, geometry.compactHeight / 2f)
+    val scale = geometry.compactScale
+    canvas.save()
+    canvas.scale(scale, scale)
+    drawCompactContent(
+      canvas,
+      geometry.compactWidth / scale,
+      geometry.compactHeight / scale,
+      props,
+    )
+    canvas.restore()
+  }
+
+  private fun drawCompactContent(canvas: Canvas, pillWidth: Float, pillHeight: Float, props: JSONObject) {
     val centerY = pillHeight / 2f
     val mode = props.optString("mode")
     val rows = props.optJSONArray("rows")

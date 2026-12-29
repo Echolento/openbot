@@ -345,6 +345,8 @@ export const messages = defineMessages("mobile.settings", {
     "Shows agent work, messages, questions, and approvals in the status bar and on the lock screen.",
   "mobile.settings.liveUpdates.retry": "Retry saving live updates setting",
   "mobile.settings.liveUpdates.overlayToggle": "Show over other apps",
+  "mobile.settings.liveUpdates.overlayWidth": "Width",
+  "mobile.settings.liveUpdates.overlayHeight": "Height",
   "mobile.settings.liveUpdates.overlayFooter":
     "Shows the cutout island while you use other apps. Android keeps ordinary overlays off the lock screen.",
   "mobile.settings.liveUpdates.overlayChannel": "Cutout island",

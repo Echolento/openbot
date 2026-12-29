@@ -59,6 +59,8 @@ internal object LiveUpdates {
   private const val OVERLAY_STRINGS = "strings"
   private const val OVERLAY_FOREGROUND = "foreground"
   private const val OVERLAY_LAST_PROPS = "lastProps"
+  private const val OVERLAY_WIDTH_PERCENT = "widthPercent"
+  private const val OVERLAY_HEIGHT_PERCENT = "heightPercent"
   private val mainHandler = Handler(Looper.getMainLooper())
 
   @Volatile
@@ -165,6 +167,38 @@ internal object LiveUpdates {
 
   fun cutoutOverlayEnabled(context: Context): Boolean =
     context.getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE).getBoolean(OVERLAY_ENABLED, false)
+
+  fun cutoutOverlayAppearance(context: Context): OverlayAppearance {
+    val prefs = context.getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+    return OverlayAppearance(
+      widthPercent =
+        prefs
+          .getInt(OVERLAY_WIDTH_PERCENT, 100)
+          .coerceIn(OverlayAppearance.MIN_WIDTH_PERCENT, OverlayAppearance.MAX_WIDTH_PERCENT),
+      heightPercent =
+        prefs
+          .getInt(OVERLAY_HEIGHT_PERCENT, 100)
+          .coerceIn(OverlayAppearance.MIN_HEIGHT_PERCENT, OverlayAppearance.MAX_HEIGHT_PERCENT),
+    )
+  }
+
+  fun setCutoutOverlayAppearance(context: Context, widthPercent: Int, heightPercent: Int) {
+    val appearance =
+      OverlayAppearance(
+        widthPercent =
+          widthPercent.coerceIn(OverlayAppearance.MIN_WIDTH_PERCENT, OverlayAppearance.MAX_WIDTH_PERCENT),
+        heightPercent =
+          heightPercent.coerceIn(OverlayAppearance.MIN_HEIGHT_PERCENT, OverlayAppearance.MAX_HEIGHT_PERCENT),
+      )
+    if (appearance == cutoutOverlayAppearance(context)) return
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putInt(OVERLAY_WIDTH_PERCENT, appearance.widthPercent)
+      .putInt(OVERLAY_HEIGHT_PERCENT, appearance.heightPercent)
+      .apply()
+    notifyOverlay(context)
+  }
 
   fun cutoutOverlayStrings(context: Context): JSONObject? =
     context

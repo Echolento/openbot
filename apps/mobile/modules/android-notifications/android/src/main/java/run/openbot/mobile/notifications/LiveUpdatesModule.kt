@@ -4,6 +4,7 @@ import android.content.Context
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONObject
 
 class LiveUpdatesModule : Module() {
   private val context: Context
@@ -75,6 +76,18 @@ class LiveUpdatesModule : Module() {
 
     Function("cutoutOverlayEnabled") {
       LiveUpdates.cutoutOverlayEnabled(context)
+    }
+
+    Function("cutoutOverlayAppearance") {
+      val appearance = LiveUpdates.cutoutOverlayAppearance(context)
+      JSONObject()
+        .put("widthPercent", appearance.widthPercent)
+        .put("heightPercent", appearance.heightPercent)
+        .toString()
+    }
+
+    Function("setCutoutOverlayAppearance") { widthPercent: Int, heightPercent: Int ->
+      LiveUpdates.setCutoutOverlayAppearance(context, widthPercent, heightPercent)
     }
 
     Function("setCutoutOverlayForeground") { active: Boolean ->

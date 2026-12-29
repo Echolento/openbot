@@ -55,11 +55,13 @@ class CutoutOverlayService : Service() {
   private var autoCollapseRunnable: Runnable? = null
   private var hideRunnable: Runnable? = null
   private var doneRingtone: Ringtone? = null
+  private var appearance = OverlayAppearance()
 
   override fun onCreate() {
     super.onCreate()
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     strings = CutoutOverlayStrings.from(LiveUpdates.cutoutOverlayStrings(this))
+    appearance = LiveUpdates.cutoutOverlayAppearance(this)
     ensureChannel()
     val notification = buildNotification()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -79,6 +81,7 @@ class CutoutOverlayService : Service() {
       return START_NOT_STICKY
     }
     strings = CutoutOverlayStrings.from(LiveUpdates.cutoutOverlayStrings(this))
+    appearance = LiveUpdates.cutoutOverlayAppearance(this)
     ensureChannel()
     applyLiveState()
     return START_STICKY
@@ -108,6 +111,9 @@ class CutoutOverlayService : Service() {
     }
     if (LiveUpdates.isAppForeground(this)) hideOverlayWindow()
     strings = CutoutOverlayStrings.from(LiveUpdates.cutoutOverlayStrings(this))
+    val nextAppearance = LiveUpdates.cutoutOverlayAppearance(this)
+    val appearanceChanged = nextAppearance != appearance
+    appearance = nextAppearance
     val liveProps = LiveUpdates.currentAgentProps(this)
     val restore =
       liveProps == null &&
@@ -161,6 +167,8 @@ class CutoutOverlayService : Service() {
         pinned = null
         cancelAutoCollapse()
       }
+      showOrUpdate()
+    } else if (appearanceChanged) {
       showOrUpdate()
     }
   }
@@ -353,7 +361,7 @@ class CutoutOverlayService : Service() {
       return
     }
     val rowCount = if (done) 1 else overlayRowCount(props)
-    val geometry = overlayGeometry(this, windowManager, props, strings, done)
+    val geometry = overlayGeometry(this, windowManager, props, strings, done, appearance)
     val expandedHeight = overlayExpandedHeight(this, geometry, rowCount)
     val width = if (expanded) geometry.expandedWidth else geometry.compactWidth
     val height = if (expanded) expandedHeight else geometry.compactTouchHeight
@@ -486,6 +494,7 @@ internal fun overlayGeometry(
   props: JSONObject,
   strings: CutoutOverlayStrings,
   done: Boolean,
+  appearance: OverlayAppearance = OverlayAppearance(),
 ): CutoutOverlayGeometry {
   val density = context.resources.displayMetrics.density
   fun dp(value: Float): Int = (value * density + 0.5f).toInt()
@@ -514,14 +523,18 @@ internal fun overlayGeometry(
       Rect(left, max(0, centerY - fallbackSize / 2), left + fallbackSize, max(fallbackSize, centerY + fallbackSize / 2))
     }
   val cutoutCenterX = rect.left + rect.width() / 2f
-  val compactHeight = CompactIsland.pillHeight(context, rect.height().toFloat())
-  val compactWidth = CompactIsland.pillWidth(context, props, strings, done, rect.width().toFloat())
+  val widthScale = appearance.widthScale
+  val heightScale = appearance.heightScale
+  val compactScale = min(widthScale, heightScale)
+  val basePillHeight = CompactIsland.pillHeight(context, rect.height().toFloat())
+  val basePillWidth = CompactIsland.pillWidth(context, props, strings, done)
+  val compactHeight = max(dp(20f), (basePillHeight * heightScale).roundToInt())
+  val compactWidth = max(dp(64f), (basePillWidth * widthScale).roundToInt())
   val statusBottom = max(statusHeight, statusInset)
-  // Keep the closed pill below the notification icons and clock: its top edge overlaps the
-  // bottom of the status bar by 1dp (about 4 px on the S23 Ultra). The compact window extends
-  // an invisible touch area below the status bar where touches reach the overlay.
-  val statusOverlap = dp(1f)
-  val pillTop = max(0, statusBottom - statusOverlap)
+  // Raise the pill into the camera cutout so it sits like a Dynamic Island: its top quarter
+  // overlaps the bottom of the cutout. The compact window extends an invisible touch area
+  // below the pill so touches still reach the overlay.
+  val pillTop = max(0, (rect.bottom - compactHeight * 0.25f).roundToInt())
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)
@@ -547,6 +560,7 @@ internal fun overlayGeometry(
     compactGlyphLeft = 0,
     compactTouchHeight = compactTouchHeight,
     expandedContentTop = expandedContentTop,
+    compactScale = compactScale,
   )
 }
 

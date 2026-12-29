@@ -1,15 +1,19 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Linking } from "react-native";
+import { AppState, Linking, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { agentLiveActivity } from "@/features/live-activity/agent-live-activity";
 import {
+  CUTOUT_OVERLAY_APPEARANCE_LIMITS,
+  type CutoutOverlayAppearance,
   canDrawCutoutOverlay,
+  cutoutOverlayAppearance,
   cutoutOverlayAvailable,
   cutoutOverlayEnabled,
   openCutoutOverlaySettings,
+  setCutoutOverlayAppearance,
   setCutoutOverlayEnabled,
   syncCutoutOverlay,
 } from "@/features/live-activity/model/cutout-overlay";
@@ -25,6 +29,7 @@ import {
   savePushNotificationPreference,
   usePushNotificationPreference,
 } from "@/features/settings/model/push-notifications";
+import { PauseSlider } from "@/features/voice/components/pause-slider";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { isAndroid } from "@/shared/lib/platform";
 import { useSaveFailure } from "@/shared/lib/save-failure";
@@ -32,7 +37,7 @@ import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 
 export function NotificationsSettingsScreen() {
-  const { t } = useText();
+  const { t, format } = useText();
   const { theme } = useUniwind();
   const { serverId, agentId } = useLocalSearchParams<{ serverId?: string; agentId?: string }>();
   const preference = usePushNotificationPreference();
@@ -42,8 +47,12 @@ export function NotificationsSettingsScreen() {
   const awaitingPermission = useRef(false);
   const overlayAvailable = isAndroid && cutoutOverlayAvailable();
   const [overlayEnabled, setOverlayEnabledState] = useState(() => overlayAvailable && cutoutOverlayEnabled());
+  const [appearance, setAppearanceState] = useState<CutoutOverlayAppearance>(() =>
+    overlayAvailable ? cutoutOverlayAppearance() : { widthPercent: 100, heightPercent: 100 },
+  );
   const refreshOverlay = useCallback(() => {
     if (!overlayAvailable) return;
+    setAppearanceState(cutoutOverlayAppearance());
     const permitted = canDrawCutoutOverlay();
     const wanted = cutoutOverlayEnabled();
     if (wanted && !permitted) {
@@ -115,6 +124,12 @@ export function NotificationsSettingsScreen() {
   function saveLiveActivities(enabled: boolean) {
     liveActivitiesFailure.clear();
     void saveLiveActivitiesPreference(enabled).catch(liveActivitiesFailure.fail);
+  }
+
+  function changeAppearance(next: CutoutOverlayAppearance) {
+    if (!overlayAvailable) return;
+    setAppearanceState(next);
+    setCutoutOverlayAppearance(next);
   }
 
   function changeOverlay(enabled: boolean) {
@@ -242,6 +257,46 @@ export function NotificationsSettingsScreen() {
                 onValueChange={changeOverlay}
               />
             </SettingsRow>
+          ) : null}
+          {overlayAvailable ? (
+            <View className="gap-4 px-4 py-3">
+              <View className="gap-2">
+                <View className="flex-row items-center justify-between">
+                  <Typography.Paragraph>{t("mobile.settings.liveUpdates.overlayWidth")}</Typography.Paragraph>
+                  <Typography.Paragraph className="text-grouped-secondary">
+                    {format.percent(appearance.widthPercent / 100)}
+                  </Typography.Paragraph>
+                </View>
+                <PauseSlider
+                  value={appearance.widthPercent}
+                  minimum={CUTOUT_OVERLAY_APPEARANCE_LIMITS.widthPercent.min}
+                  maximum={CUTOUT_OVERLAY_APPEARANCE_LIMITS.widthPercent.max}
+                  step={CUTOUT_OVERLAY_APPEARANCE_LIMITS.widthPercent.step}
+                  disabled={!overlayEnabled}
+                  label={t("mobile.settings.liveUpdates.overlayWidth")}
+                  onChange={(value) => changeAppearance({ ...appearance, widthPercent: value })}
+                  onChangeEnd={(value) => changeAppearance({ ...appearance, widthPercent: value })}
+                />
+              </View>
+              <View className="gap-2">
+                <View className="flex-row items-center justify-between">
+                  <Typography.Paragraph>{t("mobile.settings.liveUpdates.overlayHeight")}</Typography.Paragraph>
+                  <Typography.Paragraph className="text-grouped-secondary">
+                    {format.percent(appearance.heightPercent / 100)}
+                  </Typography.Paragraph>
+                </View>
+                <PauseSlider
+                  value={appearance.heightPercent}
+                  minimum={CUTOUT_OVERLAY_APPEARANCE_LIMITS.heightPercent.min}
+                  maximum={CUTOUT_OVERLAY_APPEARANCE_LIMITS.heightPercent.max}
+                  step={CUTOUT_OVERLAY_APPEARANCE_LIMITS.heightPercent.step}
+                  disabled={!overlayEnabled}
+                  label={t("mobile.settings.liveUpdates.overlayHeight")}
+                  onChange={(value) => changeAppearance({ ...appearance, heightPercent: value })}
+                  onChangeEnd={(value) => changeAppearance({ ...appearance, heightPercent: value })}
+                />
+              </View>
+            </View>
           ) : null}
           {liveActivitiesFailure.failure ? (
             <SettingsRow

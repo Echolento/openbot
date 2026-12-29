@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
+import { z } from "zod";
 import { currentText } from "@/shared/lib/text";
 
 interface CutoutOverlayNativeModule {
@@ -8,9 +9,38 @@ interface CutoutOverlayNativeModule {
   setCutoutOverlayStrings(values: string): void;
   setCutoutOverlayEnabled(enabled: boolean): void;
   cutoutOverlayEnabled(): boolean;
+  cutoutOverlayAppearance(): string;
+  setCutoutOverlayAppearance(widthPercent: number, heightPercent: number): void;
   canDrawCutoutOverlay(): boolean;
   openCutoutOverlaySettings(): void;
 }
+
+export interface CutoutOverlayAppearance {
+  widthPercent: number;
+  heightPercent: number;
+}
+
+/** Same slider ranges as the laptop Dynamic Island settings. */
+export const CUTOUT_OVERLAY_APPEARANCE_LIMITS = {
+  widthPercent: { min: 20, max: 130, step: 5 },
+  heightPercent: { min: 75, max: 125, step: 5 },
+} as const;
+
+export const CUTOUT_OVERLAY_APPEARANCE_DEFAULT: CutoutOverlayAppearance = {
+  widthPercent: 100,
+  heightPercent: 100,
+};
+
+function clampPercent(value: unknown, limit: { min: number; max: number; step: number }, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const stepped = Math.round(value / limit.step) * limit.step;
+  return Math.min(limit.max, Math.max(limit.min, stepped));
+}
+
+const appearanceSchema = z.object({
+  widthPercent: z.number().optional(),
+  heightPercent: z.number().optional(),
+});
 
 let loaded: CutoutOverlayNativeModule | null | undefined;
 const listeners = new Set<() => void>();
@@ -49,6 +79,50 @@ function overlayStrings(): string {
 
 export function cutoutOverlayAvailable(): boolean {
   return overlayModule() !== null;
+}
+
+export function cutoutOverlayAppearance(): CutoutOverlayAppearance {
+  try {
+    const raw = overlayModule()?.cutoutOverlayAppearance();
+    if (!raw) return CUTOUT_OVERLAY_APPEARANCE_DEFAULT;
+    const parsed = appearanceSchema.safeParse(JSON.parse(raw));
+    const values = parsed.success ? parsed.data : {};
+    return {
+      widthPercent: clampPercent(
+        values.widthPercent,
+        CUTOUT_OVERLAY_APPEARANCE_LIMITS.widthPercent,
+        CUTOUT_OVERLAY_APPEARANCE_DEFAULT.widthPercent,
+      ),
+      heightPercent: clampPercent(
+        values.heightPercent,
+        CUTOUT_OVERLAY_APPEARANCE_LIMITS.heightPercent,
+        CUTOUT_OVERLAY_APPEARANCE_DEFAULT.heightPercent,
+      ),
+    };
+  } catch {
+    return CUTOUT_OVERLAY_APPEARANCE_DEFAULT;
+  }
+}
+
+export function setCutoutOverlayAppearance(appearance: CutoutOverlayAppearance): void {
+  const next = {
+    widthPercent: clampPercent(
+      appearance.widthPercent,
+      CUTOUT_OVERLAY_APPEARANCE_LIMITS.widthPercent,
+      CUTOUT_OVERLAY_APPEARANCE_DEFAULT.widthPercent,
+    ),
+    heightPercent: clampPercent(
+      appearance.heightPercent,
+      CUTOUT_OVERLAY_APPEARANCE_LIMITS.heightPercent,
+      CUTOUT_OVERLAY_APPEARANCE_DEFAULT.heightPercent,
+    ),
+  };
+  try {
+    overlayModule()?.setCutoutOverlayAppearance(next.widthPercent, next.heightPercent);
+  } catch {
+  } finally {
+    notify();
+  }
 }
 
 export function cutoutOverlayEnabled(): boolean {
