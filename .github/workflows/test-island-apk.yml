@@ -112,8 +112,8 @@ jobs:
           trap 'kill $!' EXIT
           ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.parallel=false --stacktrace
           ls -lh app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/openbot-nowbar-test.apk"
-          echo "APK_PATH=$RUNNER_TEMP/openbot-nowbar-test.apk" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/openbot-nowbar-test-27.apk"
+          echo "APK_PATH=$RUNNER_TEMP/openbot-nowbar-test-27.apk" >> "$GITHUB_ENV"
 
       - name: Verify and publish APK to the test release
         shell: bash
@@ -124,7 +124,9 @@ jobs:
           ls -l "$APK_PATH"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK_PATH"
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK_PATH" | grep -E "^package:|native-code" | head -3
-          gh release upload cutout-island-test-2026-12-28 "$APK_PATH#openbot-nowbar-test-27.apk" --repo "$GITHUB_REPOSITORY" --clobber
+          # Upload the uniquely named file as-is so its asset name changes and phones cannot reuse
+          # a cached download of an older build.
+          gh release upload cutout-island-test-2026-12-28 "$APK_PATH" --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Save APK artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
