@@ -349,8 +349,10 @@ internal object LiveUpdates {
   fun applyPush(context: Context, data: Map<String, String>) {
     synchronized(lock) {
       val timestamp = data["timestamp"]?.toLongOrNull() ?: return
-      if (!agentShown(context)) return
+      // Trust the saved live state file rather than the posted notification: the notification can
+      // be missing while the overlay is still showing, and an "end" push must still finish it.
       val state = readState(context, AGENT_STATE_FILE) ?: return
+      if (state.optBoolean("endedByHost") || state.optJSONObject("props") == null) return
       if (timestamp < sameClockUpdatedAt(context, state)) return
       saveHostClockOffset(context, timestamp)
       if (data["liveUpdate"] == "end") {
@@ -373,6 +375,32 @@ internal object LiveUpdates {
       val opened = openSealed(context, sealed)
       val props = opened ?: fallbackProps(context) ?: return
       postAgent(context, props, state.optLong("startedAt"), staleAt, timestamp, stale = opened == null)
+    }
+  }
+
+  /**
+   * Ends the live update for this agent when its completion notification arrives, in case the
+   * host's own live-update end push is late or lost (for example with Samsung Now Bar).
+   */
+  fun finishAgentFromNotification(context: Context, serverId: String, agentId: String) {
+    synchronized(lock) {
+      val state = readState(context, AGENT_STATE_FILE) ?: return
+      if (state.optBoolean("endedByHost")) return
+      val props = state.optJSONObject("props") ?: return
+      val tap = Uri.parse(props.optString("tapUrl"))
+      if (tap.getQueryParameter("server") != serverId || tap.getQueryParameter("agent") != agentId) return
+      NotificationManagerCompat.from(context).cancel(AGENT_NOTIFICATION_ID)
+      cancelStale(context, KIND_AGENT)
+      writeState(
+        context,
+        AGENT_STATE_FILE,
+        JSONObject()
+          .put("startedAt", state.optLong("startedAt"))
+          .put("updatedAt", state.optLong("updatedAt"))
+          .put(CLOCK_KEY, clockKey(context))
+          .put("endedByHost", true),
+      )
+      notifyOverlay(context)
     }
   }
 

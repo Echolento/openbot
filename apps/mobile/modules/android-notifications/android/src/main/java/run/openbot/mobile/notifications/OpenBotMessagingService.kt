@@ -39,6 +39,9 @@ class OpenBotMessagingService : ExpoFirebaseMessagingService() {
     val keys = SealedNotification.loadKeys(this)
     val opening = SealedNotification.open(sealed, keys)
     val opened = opening.notification
+    if (opened != null && (opened.kind == "reply" || opened.kind == "failed")) {
+      LiveUpdates.finishAgentFromNotification(this, opened.serverId, opened.agentId)
+    }
     opening.failure?.let { UnopenedNotifications.record(this, it, keys.servers.size) }
     if (opened == null && opening.failure == UnopenedReason.KEYS_MISSING) return
     val identifier = if (opened == null) {
