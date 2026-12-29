@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -43,18 +44,19 @@ internal data class LockBounds(
 private fun lockLerpValue(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction
 
 internal data class CutoutLockGeometry(
-  val lockLeft: Int,
-  val lockWidth: Int,
-  val lockSummaryHeight: Int,
-  val lockSummaryTop: Int,
-  val lockCardHeight: Int,
-  val lockCardTop: Int,
+  val cardLeft: Int,
+  val cardWidth: Int,
+  val cardTop: Int,
+  val cardHeight: Int,
+  val summaryLeft: Int,
+  val summaryWidth: Int,
+  val summaryHeight: Int,
   val contentTop: Int,
 ) {
   val summaryBounds: LockBounds
-    get() = LockBounds(lockLeft, lockSummaryTop, lockWidth, lockSummaryHeight)
+    get() = LockBounds(summaryLeft, cardTop, summaryWidth, summaryHeight)
   val cardBounds: LockBounds
-    get() = LockBounds(lockLeft, lockCardTop, lockWidth, lockCardHeight)
+    get() = LockBounds(cardLeft, cardTop, cardWidth, cardHeight)
 
   fun stateBounds(state: Int): LockBounds = if (state >= LOCK_STATE_CARD) cardBounds else summaryBounds
 
@@ -71,10 +73,32 @@ internal data class CutoutLockGeometry(
   }
 }
 
+private fun lockStatusPillWidth(
+  context: Context,
+  label: String,
+  textSizeSp: Float,
+  pillHeightDp: Float,
+  iconSizeDp: Float,
+): Float {
+  val metrics = context.resources.displayMetrics
+  val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    textSize = textSizeSp * metrics.scaledDensity
+    typeface = overlaySemibold()
+  }
+  val icon = iconSizeDp * metrics.density
+  val chrome = (10f + 6f + 11f) * metrics.density + icon
+  return max(paint.measureText(label) + chrome, pillHeightDp * metrics.density + 2f * metrics.density)
+}
+
+/**
+ * Top Dynamic Island lock screen geometry: a compact black pill at the top of the display
+ * that morphs into a wider, taller black island when an update arrives or it is tapped.
+ */
 internal fun lockScreenGeometry(
   context: Context,
   windowManager: WindowManager,
   props: JSONObject,
+  strings: CutoutOverlayStrings,
   done: Boolean,
 ): CutoutLockGeometry {
   val density = context.resources.displayMetrics.density
@@ -82,37 +106,68 @@ internal fun lockScreenGeometry(
   var screenWidth = context.resources.displayMetrics.widthPixels
   var screenHeight = context.resources.displayMetrics.heightPixels
   var statusInset = 0
+  var cutout: Rect? = null
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-    // Use the maximum window metrics so the small lock screen activity measures the same display
-    // bounds and status bar as the overlay service.
     val metrics = windowManager.maximumWindowMetrics
     screenWidth = metrics.bounds.width()
     screenHeight = metrics.bounds.height()
-    statusInset = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
+    val insets = metrics.windowInsets
+    statusInset = insets.getInsets(WindowInsets.Type.statusBars()).top
+    cutout = insets.displayCutout?.boundingRects?.maxByOrNull { it.width().toLong() * it.height().toLong() }
   }
   val statusId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
   val statusHeight =
     if (statusId > 0) context.resources.getDimensionPixelSize(statusId) else dp(24f)
-  val safeTop = max(statusInset, statusHeight) + dp(10f)
+  val statusBottom = max(statusHeight, statusInset)
+  val cutoutCenterX = cutout?.takeIf { !it.isEmpty }?.let { it.left + it.width() / 2f } ?: (screenWidth / 2f)
+
   val rowCount = if (done) 1 else overlayRowCount(props)
   val contentTop = dp(14f)
-  val lockWidth = min(dp(348f), max(dp(240f), screenWidth - dp(28f)))
-  val lockLeft = (screenWidth - lockWidth) / 2
-  val lockSummaryHeight = dp(86f)
-  val lockCardHeight = max(dp(100f), lockCardHeight(context, rowCount))
-  val bottomMargin = dp(126f)
-  var lockBottom = screenHeight - bottomMargin
-  if (lockBottom - lockCardHeight < safeTop) lockBottom = safeTop + lockCardHeight
-  if (lockBottom > screenHeight - dp(12f)) lockBottom = screenHeight - dp(12f)
-  val lockSummaryTop = max(safeTop, lockBottom - lockSummaryHeight)
-  val lockCardTop = max(safeTop, lockBottom - lockCardHeight)
+  val cardWidth = min(dp(348f), max(dp(240f), screenWidth - dp(24f)))
+  val cardLeft =
+    (cutoutCenterX - cardWidth / 2f)
+      .roundToInt()
+      .coerceIn(dp(12f), max(dp(12f), screenWidth - cardWidth - dp(12f)))
+  val cardHeight = max(dp(96f), lockCardHeight(context, rowCount))
+  val cardTop = max(0, statusBottom - dp(1f))
+
+  val mode = props.optString("mode")
+  val multi = rowCount > 1
+  val name = props.optString("title").ifBlank { props.optString("agentName") }.ifBlank { props.optString("appName") }
+  val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    textSize = 13.5f * context.resources.displayMetrics.scaledDensity
+    typeface = overlaySemibold()
+  }
+  val nameWidth = if (name.isBlank()) 0f else min(namePaint.measureText(name), dp(96f).toFloat())
+  val leading =
+    if (multi) {
+      dp(28f) + dp(18f) * (min(rowCount, 3) - 1)
+    } else {
+      dp(28f) + if (name.isNotBlank()) dp(7f) + nameWidth else 0f
+    }
+  val label = if (done) strings.done else props.optString("label").ifBlank { "Working" }
+  val badgeWidth = lockStatusPillWidth(context, label, 12f, 25f, 13f)
+  val summaryHeight = dp(46f)
+  val summaryWidth =
+    (dp(15f) + leading + dp(8f) + badgeWidth + dp(12f))
+      .roundToInt()
+      .coerceIn(dp(128f), max(dp(128f), screenWidth - dp(24f)))
+  val summaryLeft =
+    (cutoutCenterX - summaryWidth / 2f)
+      .roundToInt()
+      .coerceIn(dp(10f), max(dp(10f), screenWidth - summaryWidth - dp(10f)))
+
+  // Keep the expanded island clear of the clock on unusually short displays.
+  val maxBottom = screenHeight - dp(24f)
+  val top = if (cardTop + cardHeight > maxBottom) max(0, maxBottom - cardHeight) else cardTop
   return CutoutLockGeometry(
-    lockLeft = lockLeft,
-    lockWidth = lockWidth,
-    lockSummaryHeight = lockSummaryHeight,
-    lockSummaryTop = lockSummaryTop,
-    lockCardHeight = lockCardHeight,
-    lockCardTop = lockCardTop,
+    cardLeft = cardLeft,
+    cardWidth = cardWidth,
+    cardTop = top,
+    cardHeight = cardHeight,
+    summaryLeft = summaryLeft,
+    summaryWidth = summaryWidth,
+    summaryHeight = summaryHeight,
     contentTop = contentTop,
   )
 }
@@ -127,46 +182,9 @@ private fun lockCardHeight(context: Context, rowCount: Int): Int {
   }
 }
 
-private fun lockBlend(from: Int, to: Int, fraction: Float): Int {
-  val t = fraction.coerceIn(0f, 1f)
-  return Color.rgb(
-    (Color.red(from) + (Color.red(to) - Color.red(from)) * t).roundToInt(),
-    (Color.green(from) + (Color.green(to) - Color.green(from)) * t).roundToInt(),
-    (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t).roundToInt(),
-  )
-}
-
-private fun lockDominantTint(bitmap: Bitmap?): Int {
-  if (bitmap == null) return 0xFF9B7BFF.toInt()
-  val width = bitmap.width
-  val height = bitmap.height
-  if (width <= 0 || height <= 0) return 0xFF9B7BFF.toInt()
-  val pixels = IntArray(width * height)
-  bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-  var red = 0L
-  var green = 0L
-  var blue = 0L
-  var weight = 0L
-  for (pixel in pixels) {
-    val alpha = pixel ushr 24
-    if (alpha < 96) continue
-    val r = Color.red(pixel)
-    val g = Color.green(pixel)
-    val b = Color.blue(pixel)
-    if (r + g + b < 140) continue
-    red += r.toLong() * alpha
-    green += g.toLong() * alpha
-    blue += b.toLong() * alpha
-    weight += alpha.toLong()
-  }
-  if (weight == 0L) return 0xFF9B7BFF.toInt()
-  return Color.rgb((red / weight).toInt(), (green / weight).toInt(), (blue / weight).toInt())
-}
-
 /**
- * Apple-style bottom activity card shown on the lock screen. It has a compact summary
- * (morph 0) and an expanded multi-row card (morph 2) that share one window and morph
- * between the two.
+ * Black Dynamic Island shown at the top of the lock screen. A compact pill summary
+ * (morph 0) morphs into an expanded multi-row card (morph 2) in one window.
  */
 internal class LockScreenCardView(
   context: Context,
@@ -204,8 +222,6 @@ internal class LockScreenCardView(
   private var animating = false
   private var animator: ValueAnimator? = null
   private var shownTarget: Float? = null
-  private var avatarTint = 0xFF9B7BFF.toInt()
-  private var tintSource: Bitmap? = null
   private val rowAvatars = mutableMapOf<String, Bitmap?>()
 
   init {
@@ -229,10 +245,6 @@ internal class LockScreenCardView(
     this.avatar = avatar
     this.strings = strings
     this.spinner = !done && props.optString("mode") == "working"
-    if (avatar !== tintSource) {
-      tintSource = avatar
-      avatarTint = lockDominantTint(avatar)
-    }
     val target = if (state >= LOCK_STATE_CARD) 2f else 0f
     val first = shownTarget == null
     val changed = shownTarget != target
@@ -314,8 +326,6 @@ internal class LockScreenCardView(
     return t * t * (3f - 2f * t)
   }
 
-  private fun lockBase(): Int = lockBlend(avatarTint, 0xFF101014.toInt(), 0.055f)
-
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     val g = geometry ?: return
@@ -332,28 +342,29 @@ internal class LockScreenCardView(
     val t = (value / 2f).coerceIn(0f, 1f)
     when {
       value <= 0.001f -> {
-        contentWidth = g.lockWidth.toFloat()
-        contentHeight = g.lockSummaryHeight.toFloat()
-        drawLockSummary(canvas, g, props, g.lockWidth.toFloat(), g.lockSummaryHeight.toFloat())
+        contentWidth = g.summaryWidth.toFloat()
+        contentHeight = g.summaryHeight.toFloat()
+        drawLockSummary(canvas, props, g.summaryWidth.toFloat(), g.summaryHeight.toFloat())
       }
       value >= 1.999f -> {
-        contentWidth = g.lockWidth.toFloat()
-        contentHeight = g.lockCardHeight.toFloat()
-        drawLockCard(canvas, g, props, g.lockWidth.toFloat(), g.lockCardHeight.toFloat())
+        contentWidth = g.cardWidth.toFloat()
+        contentHeight = g.cardHeight.toFloat()
+        drawLockCard(canvas, g, props, g.cardWidth.toFloat(), g.cardHeight.toFloat())
       }
       else -> {
-        val radius = dp(24f)
-        drawRoundBackground(canvas, width.roundToInt(), height.roundToInt(), radius)
+        val radius = lockLerpValue(g.summaryHeight / 2f, dp(28f), t)
+        fillPaint.color = Color.BLACK
+        canvas.drawRoundRect(0f, 0f, width, height, radius, radius, fillPaint)
         val clip = Path().apply { addRoundRect(0f, 0f, width, height, radius, radius, Path.Direction.CW) }
         val summaryAlpha = 1f - smoothstep(0f, 0.42f, t)
         if (summaryAlpha > 0.01f) {
           val layer = canvas.saveLayerAlpha(0f, 0f, width, height, (summaryAlpha * 255f).roundToInt())
           canvas.save()
           canvas.clipPath(clip)
-          canvas.scale(width / g.lockWidth, height / g.lockSummaryHeight)
-          contentWidth = g.lockWidth.toFloat()
-          contentHeight = g.lockSummaryHeight.toFloat()
-          drawLockSummaryContent(canvas, g, props, g.lockWidth.toFloat(), g.lockSummaryHeight.toFloat())
+          canvas.scale(width / g.summaryWidth, height / g.summaryHeight)
+          contentWidth = g.summaryWidth.toFloat()
+          contentHeight = g.summaryHeight.toFloat()
+          drawLockSummaryContent(canvas, props, g.summaryWidth.toFloat(), g.summaryHeight.toFloat())
           canvas.restore()
           canvas.restoreToCount(layer)
         }
@@ -362,9 +373,9 @@ internal class LockScreenCardView(
           val layer = canvas.saveLayerAlpha(0f, 0f, width, height, (cardAlpha * 255f).roundToInt())
           canvas.save()
           canvas.clipPath(clip)
-          canvas.scale(width / g.lockWidth, height / g.lockCardHeight)
-          contentWidth = g.lockWidth.toFloat()
-          contentHeight = g.lockCardHeight.toFloat()
+          canvas.scale(width / g.cardWidth, height / g.cardHeight)
+          contentWidth = g.cardWidth.toFloat()
+          contentHeight = g.cardHeight.toFloat()
           drawExpandedContent(canvas, g, props)
           canvas.restore()
           canvas.restoreToCount(layer)
@@ -374,116 +385,102 @@ internal class LockScreenCardView(
   }
 
   private fun drawRoundBackground(canvas: Canvas, width: Int, height: Int, radius: Float) {
-    fillPaint.color = lockBase()
+    fillPaint.color = Color.BLACK
     canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, fillPaint)
   }
 
   private fun drawLockCard(canvas: Canvas, g: CutoutLockGeometry, props: JSONObject, width: Float, height: Float) {
-    fillPaint.color = lockBase()
-    canvas.drawRoundRect(0f, 0f, width, height, dp(24f), dp(24f), fillPaint)
+    fillPaint.color = Color.BLACK
+    canvas.drawRoundRect(0f, 0f, width, height, dp(28f), dp(28f), fillPaint)
     contentWidth = width
     contentHeight = height
     drawExpandedContent(canvas, g, props)
   }
 
-  private fun drawLockSummary(canvas: Canvas, g: CutoutLockGeometry, props: JSONObject, width: Float, height: Float) {
-    fillPaint.color = lockBase()
-    canvas.drawRoundRect(0f, 0f, width, height, dp(24f), dp(24f), fillPaint)
-    drawLockSummaryContent(canvas, g, props, width, height)
+  private fun drawLockSummary(canvas: Canvas, props: JSONObject, width: Float, height: Float) {
+    fillPaint.color = Color.BLACK
+    canvas.drawRoundRect(0f, 0f, width, height, height / 2f, height / 2f, fillPaint)
+    drawLockSummaryContent(canvas, props, width, height)
   }
 
-  private fun drawLockSummaryContent(
-    canvas: Canvas,
-    g: CutoutLockGeometry,
-    props: JSONObject,
-    width: Float,
-    height: Float,
-  ) {
+  private fun drawLockSummaryContent(canvas: Canvas, props: JSONObject, width: Float, height: Float) {
     val mode = props.optString("mode")
     val colors = colorsFor(mode, done)
-    val rows = props.optJSONArray("rows")
-    val agents = props.optJSONArray("agents")
+    val centerY = height / 2f
     val rowCount = if (done) 1 else overlayRowCount(props)
     val multi = rowCount > 1
-    var textX: Float
+    val rows = props.optJSONArray("rows")
+    val agents = props.optJSONArray("agents")
     if (multi) {
-      val avatarSize = dp(34f)
-      val step = dp(39f)
-      val left = dp(18f)
       val list =
         if (mode == "working" && rows != null && rows.length() > 1) rows
         else agents ?: rows ?: JSONArray()
       val shown = min(max(list.length(), 1), 3)
+      val size = dp(26f)
+      val step = dp(18f)
       var drewAny = false
       for (index in 0 until shown) {
         val item = list.optJSONObject(index)
         val bitmap = item?.let { avatarBitmap(it.optString("avatar")) }
         if (bitmap != null) {
-          drawMascot(canvas, bitmap, left + avatarSize / 2f + step * index, height / 2f, avatarSize)
+          drawLockAvatarCircle(canvas, bitmap, dp(15f) + size / 2f + step * index, centerY, size)
           drewAny = true
         }
       }
-      if (!drewAny) drawMascot(canvas, avatar, left + avatarSize / 2f, height / 2f, avatarSize)
-      textX = left + dp(34f) + step * (shown - 1) + dp(12f)
+      if (!drewAny) drawLockAvatarCircle(canvas, avatar, dp(15f) + size / 2f, centerY, size)
     } else {
-      val avatarSize = dp(46f)
-      drawMascot(canvas, avatar, dp(18f) + avatarSize / 2f, height / 2f, avatarSize)
-      textX = dp(18f) + avatarSize + dp(14f)
+      val size = dp(28f)
+      drawMascot(canvas, avatar, dp(15f) + size / 2f, centerY, size)
     }
 
-    val label = CompactIsland.badgeText(props, strings, done)
-    val pillWidth = statusPillWidth(cleanText(label), sp(12.5f), dp(27f), dp(14f))
-    val pillRight = width - dp(18f)
-    val pillLeft = pillRight - pillWidth
-    val title = props.optString("title").ifBlank { props.optString("agentName") }.ifBlank { props.optString("appName") }
-    val detail =
-      if (done) {
-        strings.doneDetail.replace("{name}", title)
-      } else {
-        cleanText(props.optString("detail")).ifBlank { cleanText(props.optString("footer")) }
-      }
-    val titleY: Float
-    val detailY: Float
-    if (detail.isBlank()) {
-      titleY = height / 2f
-      detailY = height / 2f
-    } else {
-      titleY = height / 2f - dp(9f)
-      detailY = height / 2f + dp(15f)
-    }
+    val label = cleanText(CompactIsland.badgeText(props, strings, done))
+    val pillHeight = dp(25f)
+    val textSize = sp(12f)
+    val iconSize = dp(13f)
+    val pillWidth = statusPillWidth(label, textSize, pillHeight, iconSize)
+    val pillRight = width - dp(12f)
     drawStatusPill(
       canvas = canvas,
       rightX = pillRight,
-      centerY = titleY,
-      label = cleanText(label),
+      centerY = centerY,
+      label = label,
       mode = mode,
       colors = colors,
-      pillHeight = dp(27f),
-      textSize = sp(12.5f),
-      iconSize = dp(14f),
+      pillHeight = pillHeight,
+      textSize = textSize,
+      iconSize = iconSize,
     )
-    val nameMax = max(0f, pillLeft - dp(8f) - textX)
-    if (title.isNotBlank() && nameMax > 0f) {
-      namePaint.color = TEXT_WHITE
-      namePaint.textSize = sp(15.5f)
-      namePaint.typeface = overlaySemibold()
-      namePaint.textAlign = Paint.Align.LEFT
-      val text = ellipsize(cleanText(title), namePaint, nameMax)
-      val baseline = titleY - (namePaint.fontMetrics.ascent + namePaint.fontMetrics.descent) / 2f
-      canvas.drawText(text, 0, text.length, textX, baseline, namePaint)
-    }
-    if (detail.isNotBlank()) {
-      val detailMax = max(0f, width - dp(18f) - textX)
-      if (detailMax > 0f) {
-        bodyPaint.color = TEXT_MUTED
-        bodyPaint.textSize = sp(12.5f)
-        bodyPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        bodyPaint.textAlign = Paint.Align.LEFT
-        val text = ellipsize(detail, bodyPaint, detailMax)
-        val baseline = detailY - (bodyPaint.fontMetrics.ascent + bodyPaint.fontMetrics.descent) / 2f
-        canvas.drawText(text, 0, text.length, textX, baseline, bodyPaint)
+    if (!multi) {
+      val title = props.optString("title").ifBlank { props.optString("agentName") }.ifBlank { props.optString("appName") }
+      val nameX = dp(15f) + dp(28f) + dp(7f)
+      val nameMax = max(0f, pillRight - pillWidth - dp(8f) - nameX)
+      if (title.isNotBlank() && nameMax > dp(8f)) {
+        namePaint.color = TEXT_WHITE
+        namePaint.textSize = sp(13.5f)
+        namePaint.typeface = overlaySemibold()
+        namePaint.textAlign = Paint.Align.LEFT
+        val text = ellipsize(cleanText(title), namePaint, nameMax)
+        val baseline = centerY - (namePaint.fontMetrics.ascent + namePaint.fontMetrics.descent) / 2f
+        canvas.drawText(text, 0, text.length, nameX, baseline, namePaint)
       }
     }
+  }
+
+  private fun drawLockAvatarCircle(canvas: Canvas, bitmap: Bitmap?, cx: Float, cy: Float, size: Float) {
+    val radius = size / 2f
+    fillPaint.color = Color.BLACK
+    canvas.drawCircle(cx, cy, radius, fillPaint)
+    if (bitmap == null) {
+      fillPaint.color = 0xFF2A2A2E.toInt()
+      canvas.drawCircle(cx, cy, max(0f, radius - dp(1f)), fillPaint)
+      return
+    }
+    val inner = max(0f, radius - dp(1f))
+    val clip = Path().apply { addCircle(cx, cy, inner, Path.Direction.CW) }
+    canvas.save()
+    canvas.clipPath(clip)
+    canvas.drawBitmap(bitmap, null, RectF(cx - radius, cy - radius, cx + radius, cy + radius), avatarPaint)
+    canvas.restore()
   }
 
   private fun drawMascot(canvas: Canvas, bitmap: Bitmap?, cx: Float, cy: Float, size: Float, alpha: Int = 255) {

@@ -173,7 +173,7 @@ class LockScreenIslandActivity : Activity() {
     val current = props ?: return
     val overlay = view ?: return
     val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-    val geometry = lockScreenGeometry(this, wm, current, done)
+    val geometry = lockScreenGeometry(this, wm, current, strings, done)
     val state = if (expanded) LOCK_STATE_CARD else LOCK_STATE_SUMMARY
     val bounds = geometry.stateBounds(state)
     val width = bounds.width
