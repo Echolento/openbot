@@ -353,7 +353,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.liveUpdates.lockScreenNowBar": "Samsung Now Bar",
   "mobile.settings.liveUpdates.lockScreenIsland": "Island card",
   "mobile.settings.liveUpdates.lockScreenFooter":
-    "Samsung Now Bar puts live updates in the system bar, so fingerprint and swipe unlock keep working. Island card draws OpenBot's own card at the top of the lock screen and may cover the unlock controls.",
+    "Samsung Now Bar puts live updates in the system bar, so fingerprint and swipe unlock keep working. On Samsung One UI 8, turn on Live notifications for all apps in Developer options so OpenBot can appear in the Now Bar. Island card draws OpenBot's own card at the top of the lock screen and no longer takes touches from the unlock controls.",
   "mobile.settings.liveUpdates.overlayChannel": "Cutout island",
   "mobile.settings.liveUpdates.overlayHint": "Agent activity is showing around the camera cutout",
   "mobile.settings.notifications.title": "Notifications",

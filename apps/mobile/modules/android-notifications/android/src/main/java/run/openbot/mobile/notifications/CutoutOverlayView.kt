@@ -124,7 +124,6 @@ internal object CompactIsland {
   const val AVATAR_DP = 22f
   const val AVATAR_STEP_DP = 16f
   const val AVATAR_GAP_DP = 6f
-  const val NAME_MAX_WIDTH_DP = 56f
   const val NAME_TEXT_SP = 12.5f
   const val BADGE_HEIGHT_DP = 19f
   const val BADGE_ICON_DP = 11f
@@ -173,8 +172,8 @@ internal object CompactIsland {
       textSize = sp(context, NAME_TEXT_SP)
       typeface = overlaySemibold()
     }
-    val nameWidth = min(paint.measureText(name), dp(context, NAME_MAX_WIDTH_DP))
-    return dp(context, AVATAR_DP + AVATAR_GAP_DP) + nameWidth
+    // There is no competing badge text in the compact pill, so the full agent name fits.
+    return dp(context, AVATAR_DP + AVATAR_GAP_DP) + paint.measureText(name)
   }
 
   fun pillWidth(
@@ -194,8 +193,12 @@ internal class CutoutOverlayView(
   context: Context,
   private val onToggle: () -> Unit,
   private val onOutside: () -> Unit,
+  private val onAgentTap: (String) -> Unit = {},
   private val onMorph: (left: Int, width: Int, height: Int) -> Unit = { _, _, _ -> },
 ) : View(context) {
+  private data class TapTarget(val left: Float, val top: Float, val right: Float, val bottom: Float, val url: String)
+
+  private val tapTargets = mutableListOf<TapTarget>()
   private val density = resources.displayMetrics.density
   private val scaledDensity = resources.displayMetrics.scaledDensity
   private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -403,6 +406,7 @@ internal class CutoutOverlayView(
   }
 
   private fun drawCompactFrame(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
+    tapTargets.clear()
     drawRoundBackground(canvas, geometry.compactWidth, geometry.compactHeight, geometry.compactHeight / 2f)
     val scale = geometry.compactScale
     canvas.save()
@@ -490,7 +494,8 @@ internal class CutoutOverlayView(
       namePaint.textSize = sp(CompactIsland.NAME_TEXT_SP)
       namePaint.typeface = overlaySemibold()
       namePaint.textAlign = Paint.Align.LEFT
-      val maxWidth = dp(CompactIsland.NAME_MAX_WIDTH_DP)
+      // Only clip if the name would run into the status icon; otherwise show every letter.
+      val maxWidth = max(0f, badgeLeft - nameLeft - dp(4f))
       val nameText = ellipsize(name, namePaint, maxWidth)
       val nameBaseline = centerY - (namePaint.fontMetrics.ascent + namePaint.fontMetrics.descent) / 2f
       canvas.drawText(nameText, 0, nameText.length, nameLeft, nameBaseline, namePaint)
@@ -592,16 +597,28 @@ internal class CutoutOverlayView(
   }
 
   private fun drawExpanded(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
+    tapTargets.clear()
     drawRoundBackground(canvas, contentWidth.roundToInt(), contentHeight.roundToInt(), dp(32f))
     val mode = props.optString("mode")
     val rows = props.optJSONArray("rows") ?: JSONArray()
     val agents = props.optJSONArray("agents") ?: JSONArray()
     when {
-      done -> drawSingle(canvas, geometry, props)
+      done -> drawSingleTarget(props)
       mode == "working" && rows.length() > 1 -> drawRows(canvas, geometry, props, rows, agents = false)
       mode == "message" && agents.length() > 1 -> drawRows(canvas, geometry, props, agents, agents = true)
+      else -> drawSingleTarget(props)
+    }
+    when {
+      done -> drawSingle(canvas, geometry, props)
+      mode == "working" && rows.length() > 1 -> Unit
+      mode == "message" && agents.length() > 1 -> Unit
       else -> drawSingle(canvas, geometry, props)
     }
+  }
+
+  private fun drawSingleTarget(props: JSONObject) {
+    val url = props.optString("tapUrl")
+    if (url.isNotBlank()) tapTargets += TapTarget(0f, 0f, contentWidth, contentHeight, url)
   }
 
   private fun badgeText(value: String): String = cleanText(value)
@@ -696,6 +713,8 @@ internal class CutoutOverlayView(
     val colors = colorsFor(mode, false)
     val contentTop = geometry.expandedContentTop.toFloat()
     val badgeWidthValue = drawBadge(canvas, badgeText(props.optString("label")), colors, dp(16f), contentTop)
+    val listUrl = props.optString("listUrl")
+    if (listUrl.isNotBlank()) tapTargets += TapTarget(0f, 0f, contentWidth, contentTop + dp(24f), listUrl)
     val more = cleanText(props.optString("moreLabel"))
     if (more.isNotBlank()) {
       rowDetailPaint.color = TEXT_MUTED
@@ -748,6 +767,10 @@ internal class CutoutOverlayView(
       val text = ellipsize(rawText, rowDetailPaint, textMax)
       val detailBaseline = centerY - (rowDetailPaint.fontMetrics.ascent + rowDetailPaint.fontMetrics.descent) / 2f
       canvas.drawText(text, 0, text.length, textX, detailBaseline, rowDetailPaint)
+      val rowUrl = item.optString("url").ifBlank { props.optString("tapUrl") }
+      if (rowUrl.isNotBlank()) {
+        tapTargets += TapTarget(0f, rowTop - dp(1f), contentWidth, rowTop + dp(21f), rowUrl)
+      }
       rowTop += dp(22f)
     }
   }
@@ -776,6 +799,18 @@ internal class CutoutOverlayView(
       }
       MotionEvent.ACTION_DOWN -> return true
       MotionEvent.ACTION_UP -> {
+        if (expanded) {
+          val hit =
+            tapTargets.firstOrNull {
+              it.url.isNotBlank() &&
+                event.x >= it.left && event.x <= it.right && event.y >= it.top && event.y <= it.bottom
+            }
+          if (hit != null) {
+            performClick()
+            onAgentTap(hit.url)
+            return true
+          }
+        }
         onToggle()
         return true
       }

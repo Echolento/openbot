@@ -129,7 +129,8 @@ internal fun lockScreenGeometry(
       .roundToInt()
       .coerceIn(dp(12f), max(dp(12f), screenWidth - cardWidth - dp(12f)))
   val cardHeight = max(dp(96f), lockCardHeight(context, rowCount))
-  val cardTop = max(0, statusBottom - dp(1f))
+  // Start at the very top so the black card merges with the camera hole.
+  val cardTop = 0
 
   val mode = props.optString("mode")
   val multi = rowCount > 1
@@ -138,7 +139,8 @@ internal fun lockScreenGeometry(
     textSize = 13.5f * context.resources.displayMetrics.scaledDensity
     typeface = overlaySemibold()
   }
-  val nameWidth = if (name.isBlank()) 0f else min(namePaint.measureText(name), dp(96f).toFloat())
+  // No competing status text in the compact pill, so the full agent name can show.
+  val nameWidth = if (name.isBlank()) 0f else namePaint.measureText(name)
   val leading: Float =
     if (multi) {
       dp(28f).toFloat() + dp(18f).toFloat() * (min(rowCount, 3) - 1)

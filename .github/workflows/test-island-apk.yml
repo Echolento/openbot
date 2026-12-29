@@ -7,7 +7,10 @@ on:
   push:
     branches: [cutout-island]
     paths:
-      - .github/workflows/test-island-apk.yml
+      - apps/mobile/modules/android-notifications/android/src/main/java/run/openbot/mobile/notifications/**.kt
+      - apps/mobile/src/features/live-activity/**
+      - packages/team-client/src/live-activity-props.ts
+      - packages/i18n/src/messages/en/mobile/settings.ts
   workflow_dispatch:
 
 permissions:
@@ -70,21 +73,19 @@ jobs:
           bunx expo prebuild --platform android --no-install
           ls android/app
 
-      - name: Sign with a throwaway test key and set versionCode 24
+      - name: Sign with the fixed test key and set versionCode 25
         working-directory: apps/mobile/android
         shell: bash
+        env:
+          TEST_KEYSTORE_BASE64: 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
         run: |
-          keytool -genkeypair -v -storetype PKCS12 \
-            -keystore app/release.keystore -alias openbot-test \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass openbot-test -keypass openbot-test \
-            -dname "CN=OpenBot Test, O=OpenBot, C=PL"
+          echo "$TEST_KEYSTORE_BASE64" | base64 -d > app/release.keystore
           python3 - <<'PY'
           import re
           p = 'app/build.gradle'
           s = open(p).read()
           m = re.search(r'versionCode\s+(\d+)', s)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 24', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 25', s, count=1)
           s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.4.19"', s, count=1)
           signing = """
             release {

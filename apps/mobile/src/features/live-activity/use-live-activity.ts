@@ -415,6 +415,8 @@ export function useLiveActivity({
         unreadAgents,
         actionKey: liveActivityHostKeys(phoneSecret, presentation.serverId).keys.action,
         threadId: live.coordinator.requestThreadId(presentation) ?? workingThread(),
+        threadOfTurn: (agentId, turnId) =>
+          turnId ? sideThreadOfTurnRef.current(presentation.serverId, agentId, turnId) : null,
         redact: redactText,
         planStep: (agentId, turnId) => live.coordinator.planStep(presentation.serverId, agentId, turnId),
       });

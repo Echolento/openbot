@@ -16,6 +16,7 @@ import android.graphics.Rect
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -317,6 +318,25 @@ class CutoutOverlayService : Service() {
     }
   }
 
+  /** Opens the app on the tapped agent or chat thread, then folds the island back down. */
+  private fun openAgentLink(url: String) {
+    if (url.isBlank()) return
+    try {
+      val intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+          setPackage(packageName)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      startActivity(intent)
+    } catch (_: Exception) {
+      // The link could not be handled; leave the island open.
+      return
+    }
+    expanded = false
+    pinned = null
+    render()
+  }
+
   private fun hideOverlayWindow() {
     cancelAutoCollapse()
     view?.let { overlay ->
@@ -407,6 +427,7 @@ class CutoutOverlayService : Service() {
           context = this,
           onToggle = { onToggle() },
           onOutside = { onOutside() },
+          onAgentTap = { url -> openAgentLink(url) },
           onMorph = { left, width, height -> updateMorphFrame(left, width, height) },
         )
       view = overlay
@@ -534,10 +555,11 @@ internal fun overlayGeometry(
   val compactHeight = max(dp(20f), (basePillHeight.toFloat() * heightScale).roundToInt())
   val compactWidth = max(dp(64f), (basePillWidth.toFloat() * widthScale).roundToInt())
   val statusBottom = max(statusHeight, statusInset)
-  // Raise the pill into the camera cutout so it sits like a Dynamic Island: its top quarter
-  // overlaps the bottom of the cutout. The compact window extends an invisible touch area
-  // below the pill so touches still reach the overlay.
-  val pillTop = max(0, (rect.bottom - compactHeight.toFloat() * 0.25f).roundToInt())
+  // Sit the pill around the camera hole like a Dynamic Island: its bottom edge lines up with
+  // the cutout's lower bound (the status bar line), so the black pill encloses the hole and
+  // the two read as one shape. The compact window extends an invisible touch area below the
+  // pill so touches still reach the overlay.
+  val pillTop = max(0, rect.bottom - compactHeight)
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)

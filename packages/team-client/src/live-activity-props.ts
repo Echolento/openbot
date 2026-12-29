@@ -25,7 +25,7 @@ export interface AgentLiveActivityProps {
   footer: string;
   detailLines: number;
   detailMarkdown: boolean;
-  rows: Array<{ name: string; text: string; avatar: string }>;
+  rows: Array<{ name: string; text: string; avatar: string; url: string }>;
   avatar: string;
   tapUrl: string;
   buttons: Array<{ label: string; url: string; prominent: boolean }>;
@@ -80,6 +80,8 @@ export interface LiveActivityViewInput {
   threadId?: string | null;
   redact: (text: string) => string;
   planStep?: (agentId: string, turnId: string) => { current: number; total: number } | null;
+  /** Thread that owns a running turn, when a turn runs in a side chat. */
+  threadOfTurn?: (agentId: string, turnId: string | null) => string | null;
 }
 
 export const LIVE_ACTIVITY_URL = "openbot://live-activity";
@@ -98,7 +100,10 @@ const APPROVAL_COMMAND_LIMIT = 140;
 
 type LiveActivityExtras = Pick<AgentLiveActivityProps, "avatar" | "tapUrl" | "buttons" | "agents" | "agentCount">;
 type LiveActivityTexts = "listUrl" | "moreLabel" | "appName" | "staleLabel" | "staleDetail";
-type LiveActivityText = Pick<LiveActivityViewInput, "t" | "agentColor" | "avatar" | "redact" | "planStep">;
+type LiveActivityText = Pick<
+  LiveActivityViewInput,
+  "t" | "agentColor" | "avatar" | "redact" | "planStep" | "threadOfTurn"
+>;
 const SEVERAL_AGENTS_TINT = "#FFFFFF";
 const AGENT_LIST_LINES = 3;
 export const UNREAD_AGENT_ROWS = 4;
@@ -169,7 +174,7 @@ export function liveActivityProps(
 
 function liveActivityContent(
   presentation: DynamicIslandPresentation,
-  { t, agentColor, avatar, redact, planStep }: LiveActivityText,
+  { t, agentColor, avatar, redact, planStep, threadOfTurn }: LiveActivityText,
 ): Omit<AgentLiveActivityProps, keyof LiveActivityExtras | LiveActivityTexts> | null {
   const agentText = (source: string, lead: number, max: number) =>
     liveActivityMarkdown(messageSummary(redact(source), lead), max);
@@ -182,6 +187,11 @@ function liveActivityContent(
         name: limit(item.agent.name, ROW_NAME_LIMIT),
         text: agentText(item.task, ROW_LEAD, ROW_TEXT_LIMIT),
         avatar: avatar(presentation.serverId, item.agent, "working"),
+        url: openUrl(
+          presentation.serverId,
+          item.agent.id,
+          item.turnId ? (threadOfTurn?.(item.agent.id, item.turnId) ?? null) : null,
+        ),
       }));
       const first = presentation.working[0];
       const step =
