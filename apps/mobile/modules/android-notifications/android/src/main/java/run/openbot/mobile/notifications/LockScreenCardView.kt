@@ -146,7 +146,8 @@ internal fun lockScreenGeometry(
       dp(28f).toFloat() + if (name.isNotBlank()) dp(7f).toFloat() + nameWidth else 0f
     }
   val label = if (done) strings.done else props.optString("label").ifBlank { "Working" }
-  val badgeWidth = lockStatusPillWidth(context, label, 12f, 25f, 13f)
+  val iconOnly = CompactIsland.iconOnly(mode, done)
+  val badgeWidth = if (iconOnly) dp(22f).toFloat() else lockStatusPillWidth(context, label, 12f, 25f, 13f)
   val summaryHeight = dp(46f)
   val summaryWidth =
     (dp(15f).toFloat() + leading + dp(8f).toFloat() + badgeWidth + dp(12f).toFloat())
@@ -437,19 +438,26 @@ internal class LockScreenCardView(
     val pillHeight = dp(25f)
     val textSize = sp(12f)
     val iconSize = dp(13f)
-    val pillWidth = statusPillWidth(label, textSize, pillHeight, iconSize)
+    val iconOnly = CompactIsland.iconOnly(mode, done)
+    val pillWidth = if (iconOnly) dp(22f).toFloat() else statusPillWidth(label, textSize, pillHeight, iconSize)
     val pillRight = width - dp(12f)
-    drawStatusPill(
-      canvas = canvas,
-      rightX = pillRight,
-      centerY = centerY,
-      label = label,
-      mode = mode,
-      colors = colors,
-      pillHeight = pillHeight,
-      textSize = textSize,
-      iconSize = iconSize,
-    )
+    if (iconOnly) {
+      val iconCx = pillRight - pillWidth / 2f
+      if (done) drawCheckIcon(canvas, iconCx, centerY, dp(15f), colors.text)
+      else drawRoundedSpinner(canvas, iconCx, centerY, dp(8f), colors)
+    } else {
+      drawStatusPill(
+        canvas = canvas,
+        rightX = pillRight,
+        centerY = centerY,
+        label = label,
+        mode = mode,
+        colors = colors,
+        pillHeight = pillHeight,
+        textSize = textSize,
+        iconSize = iconSize,
+      )
+    }
     if (!multi) {
       val title = props.optString("title").ifBlank { props.optString("agentName") }.ifBlank { props.optString("appName") }
       val nameX = dp(15f) + dp(28f) + dp(7f)
@@ -676,58 +684,35 @@ internal class LockScreenCardView(
   private fun drawSingle(canvas: Canvas, geometry: CutoutLockGeometry, props: JSONObject) {
     val mode = props.optString("mode")
     val colors = colorsFor(mode, done)
-    val label = if (done) strings.done else props.optString("label")
     val title = props.optString("title").ifBlank { props.optString("agentName") }.ifBlank { props.optString("appName") }
-    val detail =
-      if (done) strings.doneDetail.replace("{name}", title)
-      else cleanText(props.optString("detail"))
-    val footer = if (done) "" else cleanText(props.optString("footer"))
-    val combinedDetail =
-      when {
-        footer.isBlank() -> detail
-        detail.isBlank() -> footer
-        else -> "$detail\n$footer"
-      }
     val contentTop = geometry.contentTop.toFloat()
     val avatarSize = dp(40f)
     val available = contentHeight - contentTop - dp(10f)
     val avatarLeft = dp(18f)
     val avatarTop = contentTop + max(0f, (available - avatarSize) / 2f)
     drawMascot(canvas, avatar, avatarLeft + avatarSize / 2f, avatarTop + avatarSize / 2f, avatarSize)
+    val centerY = avatarTop + avatarSize / 2f
     val copyX = avatarLeft + avatarSize + dp(12f)
     val copyWidth = max(0f, contentWidth - copyX - dp(18f))
-    val top = contentTop + dp(2f)
+    val iconOnly = CompactIsland.iconOnly(mode, done)
+    val label = badgeText(if (done) strings.done else props.optString("label"))
+    val trailingWidth = if (iconOnly) dp(22f) else badgeWidth(label)
+    val nameMax = max(0f, copyWidth - trailingWidth - dp(8f))
 
     namePaint.color = TEXT_WHITE
     namePaint.textSize = sp(14.5f)
     namePaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     namePaint.textAlign = Paint.Align.LEFT
-    val badgeLabel = badgeText(label)
-    val badgeSpace = badgeWidth(badgeLabel)
-    val nameMax = max(0f, copyWidth - badgeSpace - dp(8f))
     val name = ellipsize(title, namePaint, nameMax)
-    val baseline = top - namePaint.fontMetrics.ascent
+    val baseline = centerY - (namePaint.fontMetrics.ascent + namePaint.fontMetrics.descent) / 2f
     canvas.drawText(name, 0, name.length, copyX, baseline, namePaint)
-    val nameWidth = min(namePaint.measureText(name, 0, name.length), nameMax)
-    drawBadge(canvas, badgeLabel, colors, copyX + nameWidth + dp(8f), top)
 
-    if (combinedDetail.isNotBlank() && copyWidth > 0f) {
-      bodyPaint.color = TEXT_MUTED
-      bodyPaint.textSize = sp(12.5f)
-      bodyPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-      val layoutWidth = copyWidth.roundToInt().coerceAtLeast(1)
-      val layout =
-        StaticLayout.Builder.obtain(combinedDetail, 0, combinedDetail.length, bodyPaint, layoutWidth)
-          .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-          .setIncludePad(false)
-          .setLineSpacing(dp(2f), 1f)
-          .setMaxLines(2)
-          .setEllipsize(TextUtils.TruncateAt.END)
-          .build()
-      canvas.save()
-      canvas.translate(copyX, top + dp(24f))
-      layout.draw(canvas)
-      canvas.restore()
+    val iconCx = copyX + copyWidth - trailingWidth / 2f
+    if (iconOnly) {
+      if (done) drawCheckIcon(canvas, iconCx, centerY, dp(16f), colors.text)
+      else drawRoundedSpinner(canvas, iconCx, centerY, dp(8f), colors)
+    } else {
+      drawBadge(canvas, label, colors, copyX + copyWidth - trailingWidth, centerY - dp(10f))
     }
   }
 

@@ -3,6 +3,7 @@ package run.openbot.mobile.notifications
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -35,6 +36,7 @@ internal class VoiceCallLabels(val mute: String, val unmute: String, val end: St
 internal object LiveUpdates {
   const val CHANNEL_ID = "openbot.live-updates"
   const val AVATAR_FOLDER = "live-update-avatars"
+  const val ACTION_USER_PRESENT = Intent.ACTION_USER_PRESENT
   const val ACTION_STALE = "run.openbot.mobile.notifications.LIVE_UPDATE_STALE"
   const val ACTION_VOICE_CALL = "run.openbot.mobile.notifications.VOICE_CALL_COMMAND"
   const val EXTRA_KIND = "kind"
@@ -96,7 +98,14 @@ internal object LiveUpdates {
     }
   }
 
-  fun agentShown(context: Context): Boolean = shown(context, AGENT_NOTIFICATION_ID)
+  fun agentShown(context: Context): Boolean {
+    if (shown(context, AGENT_NOTIFICATION_ID)) return true
+    // On the lock screen the island replaces the notification card, so the live state file
+    // keeps an active agent recognised even though the notification is hidden.
+    if (!islandReplacesNotification(context)) return false
+    val state = readState(context, AGENT_STATE_FILE) ?: return false
+    return !state.optBoolean("endedByHost") && state.optJSONObject("props") != null
+  }
 
   fun agentEndedByHost(context: Context): Boolean {
     synchronized(lock) {
@@ -163,6 +172,28 @@ internal object LiveUpdates {
       .edit()
       .remove(OVERLAY_LAST_PROPS)
       .apply()
+  }
+
+  /** True while the lock screen is showing the island in place of the agent notification. */
+  private fun islandReplacesNotification(context: Context): Boolean {
+    if (!cutoutOverlayEnabled(context) || !canDrawCutoutOverlay(context)) return false
+    val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return false
+    return keyguard.isKeyguardLocked
+  }
+
+  /** Posts the current agent notification again after the lock screen island goes away. */
+  fun restoreAgentNotification(context: Context) {
+    synchronized(lock) {
+      val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+      if (keyguard?.isKeyguardLocked == true) return
+      val state = readState(context, AGENT_STATE_FILE) ?: return
+      if (state.optBoolean("endedByHost")) return
+      val props = state.optJSONObject("props") ?: return
+      NotificationManagerCompat.from(context).notifyIfAllowed(
+        AGENT_NOTIFICATION_ID,
+        agentNotification(context, props, state.optLong("startedAt"), stale = false),
+      )
+    }
   }
 
   fun cutoutOverlayEnabled(context: Context): Boolean =
@@ -314,10 +345,14 @@ internal object LiveUpdates {
         if (!agentShown(context)) return
         val state = readState(context, AGENT_STATE_FILE) ?: return
         val props = state.optJSONObject("props") ?: return
-        NotificationManagerCompat.from(context).notifyIfAllowed(
-          AGENT_NOTIFICATION_ID,
-          agentNotification(context, props, state.optLong("startedAt"), stale = true),
-        )
+        if (islandReplacesNotification(context)) {
+          NotificationManagerCompat.from(context).cancel(AGENT_NOTIFICATION_ID)
+        } else {
+          NotificationManagerCompat.from(context).notifyIfAllowed(
+            AGENT_NOTIFICATION_ID,
+            agentNotification(context, props, state.optLong("startedAt"), stale = true),
+          )
+        }
       }
       KIND_VOICE_CALL -> {
         if (!shown(context, VOICE_CALL_NOTIFICATION_ID)) return
@@ -372,10 +407,15 @@ internal object LiveUpdates {
         .put(CLOCK_KEY, clockKey(context))
         .put("props", props),
     )
-    NotificationManagerCompat.from(context).notifyIfAllowed(
-      AGENT_NOTIFICATION_ID,
-      agentNotification(context, props, startedAt, stale),
-    )
+    if (islandReplacesNotification(context)) {
+      // Keep the live state file, but let the lock screen island be the only card shown there.
+      NotificationManagerCompat.from(context).cancel(AGENT_NOTIFICATION_ID)
+    } else {
+      NotificationManagerCompat.from(context).notifyIfAllowed(
+        AGENT_NOTIFICATION_ID,
+        agentNotification(context, props, startedAt, stale),
+      )
+    }
     if (stale) cancelStale(context, KIND_AGENT) else scheduleStale(context, KIND_AGENT, staleAt)
     notifyOverlay(context)
   }

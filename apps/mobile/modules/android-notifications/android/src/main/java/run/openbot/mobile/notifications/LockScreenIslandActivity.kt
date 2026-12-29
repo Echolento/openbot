@@ -94,6 +94,8 @@ class LockScreenIslandActivity : Activity() {
     unregisterHideReceiver()
     view = null
     super.onDestroy()
+    // Put the ordinary notification back once the lock screen is gone.
+    LiveUpdates.restoreAgentNotification(applicationContext)
   }
 
   @Deprecated("Deprecated in Java")
@@ -156,13 +158,14 @@ class LockScreenIslandActivity : Activity() {
     }
     if (changed || view == null) {
       cancelCollapse()
-      expanded = true
+      // Live updates stay in the compact pill. Only the finished state expands on its own.
+      expanded = nextDone
       if (nextDone) {
         scheduleFinish(DONE_HIDE_MS)
         scheduleCollapse(DONE_COLLAPSE_MS)
       } else {
         cancelFinish()
-        scheduleCollapse(if (isWaiting(parsed.optString("mode"))) WAIT_HOLD_MS else EVENT_HOLD_MS)
+        cancelCollapse()
       }
     }
     render()

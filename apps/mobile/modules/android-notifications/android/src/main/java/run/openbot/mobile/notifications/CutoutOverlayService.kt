@@ -139,9 +139,8 @@ class CutoutOverlayService : Service() {
       doneProps = null
       activeProps = props
       lastFingerprint = fingerprint
-      expanded = isWaiting(props.optString("mode"))
+      expanded = false
       cancelAutoCollapse()
-      if (expanded) scheduleAutoCollapse(WAIT_HOLD_MS)
       loadAvatar(props)
       showOrUpdate()
       return
@@ -150,13 +149,12 @@ class CutoutOverlayService : Service() {
       activeProps = props
       lastFingerprint = fingerprint
       loadAvatar(props)
-      val waiting = isWaiting(props.optString("mode"))
+      // Live updates stay in the compact pill. Only the finished state expands on its own.
       when (pinned) {
         "expanded" -> expanded = true
-        "collapsed" -> expanded = false
         else -> {
-          expanded = true
-          scheduleAutoCollapse(if (waiting) WAIT_HOLD_MS else EVENT_HOLD_MS)
+          expanded = false
+          cancelAutoCollapse()
         }
       }
       showOrUpdate()

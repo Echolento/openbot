@@ -7,6 +7,9 @@ import android.content.Intent
 class LiveUpdateReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
+      LiveUpdates.ACTION_USER_PRESENT -> {
+        LiveUpdates.restoreAgentNotification(context)
+      }
       LiveUpdates.ACTION_STALE -> {
         val kind = intent.getStringExtra(LiveUpdates.EXTRA_KIND) ?: return
         LiveUpdates.markStale(context, kind)

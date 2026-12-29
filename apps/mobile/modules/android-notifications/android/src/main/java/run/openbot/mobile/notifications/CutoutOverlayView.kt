@@ -132,7 +132,15 @@ internal object CompactIsland {
   const val BADGE_GAP_DP = 4f
   const val BADGE_RIGHT_DP = 7f
   const val BADGE_TEXT_SP = 12f
+  const val STATUS_ICON_DP = 18f
   const val BADGE_CHROME_DP = BADGE_ICON_LEFT_DP + BADGE_ICON_DP + BADGE_GAP_DP + BADGE_RIGHT_DP
+
+  /** Working and finished states show only a green spinner or tick instead of a text pill. */
+  fun iconOnly(mode: String, done: Boolean): Boolean = done || mode.isBlank() || mode == "working"
+
+  fun statusWidth(context: Context, props: JSONObject, strings: CutoutOverlayStrings, done: Boolean): Float =
+    if (iconOnly(props.optString("mode"), done)) dp(context, STATUS_ICON_DP)
+    else badgeWidth(context, badgeText(props, strings, done))
 
   fun dp(context: Context, value: Float): Float = value * context.resources.displayMetrics.density
 
@@ -176,7 +184,7 @@ internal object CompactIsland {
     done: Boolean,
   ): Int {
     val leading = dp(context, EDGE_PADDING_DP) + leadingWidth(context, props)
-    val trailing = dp(context, EDGE_PADDING_DP) + badgeWidth(context, badgeText(props, strings, done))
+    val trailing = dp(context, EDGE_PADDING_DP) + statusWidth(context, props, strings, done)
     val minimum = dp(context, 104f)
     return max(minimum, leading + trailing + dp(context, 2f)).roundToInt()
   }
@@ -240,7 +248,7 @@ internal class CutoutOverlayView(
     this.props = props
     this.avatar = avatar
     this.strings = strings
-    this.spinner = !done && !expanded && props.optString("mode") == "working"
+    this.spinner = !done && props.optString("mode") == "working"
     val target = if (expanded) 1f else 0f
     val first = shownExpanded == null
     val changed = shownExpanded != expanded
@@ -432,26 +440,32 @@ internal class CutoutOverlayView(
     }
 
     val colors = colorsFor(mode, done)
+    val iconOnly = CompactIsland.iconOnly(mode, done)
     val badgeText = CompactIsland.badgeText(props, strings, done)
-    val badgeWidth = CompactIsland.badgeWidth(context, badgeText)
-    val badgeHeight = dp(CompactIsland.BADGE_HEIGHT_DP)
+    val badgeWidth = CompactIsland.statusWidth(context, props, strings, done)
     val badgeLeft = pillWidth - dp(CompactIsland.EDGE_PADDING_DP) - badgeWidth
-    val badgeTop = (pillHeight - badgeHeight) / 2f
-    fillPaint.color = colors.bg
-    canvas.drawRoundRect(
-      badgeLeft,
-      badgeTop,
-      badgeLeft + badgeWidth,
-      badgeTop + badgeHeight,
-      badgeHeight / 2f,
-      badgeHeight / 2f,
-      fillPaint,
-    )
     val iconSize = dp(CompactIsland.BADGE_ICON_DP)
-    val iconCx = badgeLeft + dp(CompactIsland.BADGE_ICON_LEFT_DP) + iconSize / 2f
-    if (done) {
-      drawCheckIcon(canvas, iconCx, centerY, iconSize, colors.text)
+    if (iconOnly) {
+      val iconCx = badgeLeft + badgeWidth / 2f
+      if (done) {
+        drawCheckIcon(canvas, iconCx, centerY, dp(15f), colors.text)
+      } else {
+        drawCompactSpinner(canvas, iconCx, centerY, colors)
+      }
     } else {
+      val badgeHeight = dp(CompactIsland.BADGE_HEIGHT_DP)
+      val badgeTop = (pillHeight - badgeHeight) / 2f
+      fillPaint.color = colors.bg
+      canvas.drawRoundRect(
+        badgeLeft,
+        badgeTop,
+        badgeLeft + badgeWidth,
+        badgeTop + badgeHeight,
+        badgeHeight / 2f,
+        badgeHeight / 2f,
+        fillPaint,
+      )
+      val iconCx = badgeLeft + dp(CompactIsland.BADGE_ICON_LEFT_DP) + iconSize / 2f
       when (mode) {
         "working" -> drawCompactSpinner(canvas, iconCx, centerY, colors)
         "message" -> drawMessageIcon(canvas, iconCx, centerY, iconSize, colors.text, question = false)
@@ -461,14 +475,14 @@ internal class CutoutOverlayView(
         "failed" -> drawOctagonXIcon(canvas, iconCx, centerY, iconSize, colors.text)
         else -> drawCompactSpinner(canvas, iconCx, centerY, colors)
       }
+      badgePaint.color = colors.text
+      badgePaint.textSize = sp(CompactIsland.BADGE_TEXT_SP)
+      badgePaint.typeface = overlaySemibold()
+      badgePaint.textAlign = Paint.Align.LEFT
+      val textX = badgeLeft + dp(CompactIsland.BADGE_ICON_LEFT_DP + CompactIsland.BADGE_ICON_DP + CompactIsland.BADGE_GAP_DP)
+      val textBaseline = centerY - (badgePaint.fontMetrics.ascent + badgePaint.fontMetrics.descent) / 2f
+      canvas.drawText(badgeText, textX, textBaseline, badgePaint)
     }
-    badgePaint.color = colors.text
-    badgePaint.textSize = sp(CompactIsland.BADGE_TEXT_SP)
-    badgePaint.typeface = overlaySemibold()
-    badgePaint.textAlign = Paint.Align.LEFT
-    val textX = badgeLeft + dp(CompactIsland.BADGE_ICON_LEFT_DP + CompactIsland.BADGE_ICON_DP + CompactIsland.BADGE_GAP_DP)
-    val textBaseline = centerY - (badgePaint.fontMetrics.ascent + badgePaint.fontMetrics.descent) / 2f
-    canvas.drawText(badgeText, textX, textBaseline, badgePaint)
 
     val name = props.optString("agentName").ifBlank { props.optString("title") }
     if (nameLeft != null && name.isNotBlank()) {
@@ -501,14 +515,14 @@ internal class CutoutOverlayView(
   }
 
   private fun drawCompactSpinner(canvas: Canvas, cx: Float, cy: Float, colors: OverlayColors) {
-    val radius = dp(5.2f)
+    val radius = dp(6f)
     val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
-    strokePaint.strokeWidth = dp(1.5f)
-    strokePaint.color = 0x1F31CF76
+    strokePaint.strokeWidth = dp(1.8f)
+    strokePaint.color = Color.argb(70, Color.red(colors.text), Color.green(colors.text), Color.blue(colors.text))
     canvas.drawCircle(cx, cy, radius, strokePaint)
     strokePaint.color = colors.text
-    val start = (SystemClock.uptimeMillis() % 1100L) / 1100f * 360f
-    canvas.drawArc(rect, start, 270f, false, strokePaint)
+    val start = (SystemClock.uptimeMillis() % 900L) / 900f * 360f
+    canvas.drawArc(rect, start, 250f, false, strokePaint)
   }
 
   private fun drawCheckIcon(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
@@ -628,18 +642,7 @@ internal class CutoutOverlayView(
   private fun drawSingle(canvas: Canvas, geometry: CutoutOverlayGeometry, props: JSONObject) {
     val mode = props.optString("mode")
     val colors = colorsFor(mode, done)
-    val label = if (done) strings.done else props.optString("label")
-    val title = props.optString("title").ifBlank { props.optString("appName") }
-    val detail =
-      if (done) strings.doneDetail.replace("{name}", title)
-      else cleanText(props.optString("detail"))
-    val footer = if (done) "" else cleanText(props.optString("footer"))
-    val combinedDetail =
-      when {
-        footer.isBlank() -> detail
-        detail.isBlank() -> footer
-        else -> "$detail\n$footer"
-      }
+    val title = props.optString("title").ifBlank { props.optString("agentName") }.ifBlank { props.optString("appName") }
     val contentTop = geometry.expandedContentTop.toFloat()
     val avatarSize = dp(36f)
     val available = contentHeight - contentTop - dp(10f)
@@ -648,39 +651,28 @@ internal class CutoutOverlayView(
     avatar?.let { bitmap ->
       canvas.drawBitmap(bitmap, null, RectF(avatarLeft, avatarTop, avatarLeft + avatarSize, avatarTop + avatarSize), avatarPaint)
     }
+    val centerY = avatarTop + avatarSize / 2f
     val copyX = avatarLeft + avatarSize + dp(12f)
     val copyWidth = max(0f, contentWidth - copyX - dp(16f))
-    val top = contentTop + dp(1f)
+    val iconOnly = CompactIsland.iconOnly(mode, done)
+    val label = badgeText(if (done) strings.done else props.optString("label"))
+    val trailingWidth = if (iconOnly) dp(20f) else badgeWidth(label)
+    val nameMax = max(0f, copyWidth - trailingWidth - dp(8f))
 
     namePaint.color = TEXT_WHITE
     namePaint.textSize = sp(14f)
     namePaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    val badgeLabel = badgeText(label)
-    val badgeSpace = badgeWidth(badgeLabel)
-    val nameMax = max(0f, copyWidth - badgeSpace - dp(8f))
+    namePaint.textAlign = Paint.Align.LEFT
     val name = ellipsize(title, namePaint, nameMax)
-    val baseline = top - namePaint.fontMetrics.ascent
+    val baseline = centerY - (namePaint.fontMetrics.ascent + namePaint.fontMetrics.descent) / 2f
     canvas.drawText(name, 0, name.length, copyX, baseline, namePaint)
-    val nameWidth = min(namePaint.measureText(name, 0, name.length), nameMax)
-    drawBadge(canvas, badgeLabel, colors, copyX + nameWidth + dp(8f), top)
 
-    if (combinedDetail.isNotBlank() && copyWidth > 0f) {
-      bodyPaint.color = TEXT_MUTED
-      bodyPaint.textSize = sp(12f)
-      bodyPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-      val layoutWidth = copyWidth.roundToInt().coerceAtLeast(1)
-      val layout =
-        StaticLayout.Builder.obtain(combinedDetail, 0, combinedDetail.length, bodyPaint, layoutWidth)
-          .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-          .setIncludePad(false)
-          .setLineSpacing(dp(2f), 1f)
-          .setMaxLines(2)
-          .setEllipsize(TextUtils.TruncateAt.END)
-          .build()
-      canvas.save()
-      canvas.translate(copyX, top + dp(21f))
-      layout.draw(canvas)
-      canvas.restore()
+    val iconCx = copyX + copyWidth - trailingWidth / 2f
+    if (iconOnly) {
+      if (done) drawCheckIcon(canvas, iconCx, centerY, dp(15f), colors.text)
+      else drawCompactSpinner(canvas, iconCx, centerY, colors)
+    } else {
+      drawBadge(canvas, label, colors, copyX + copyWidth - trailingWidth, centerY - dp(9f))
     }
   }
 

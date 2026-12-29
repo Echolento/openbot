@@ -18,7 +18,11 @@
     </service>
     <receiver
       android:name="run.openbot.mobile.notifications.LiveUpdateReceiver"
-      android:exported="false" />
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.USER_PRESENT" />
+      </intent-filter>
+    </receiver>
     <activity
       android:name="run.openbot.mobile.notifications.LockScreenIslandActivity"
       android:excludeFromRecents="true"
