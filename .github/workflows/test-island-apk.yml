@@ -73,7 +73,7 @@ jobs:
           bunx expo prebuild --platform android --no-install
           ls android/app
 
-      - name: Sign with the fixed test key and set versionCode 25
+      - name: Sign with the fixed test key and set versionCode 26
         working-directory: apps/mobile/android
         shell: bash
         env:
@@ -85,7 +85,7 @@ jobs:
           p = 'app/build.gradle'
           s = open(p).read()
           m = re.search(r'versionCode\s+(\d+)', s)
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 25', s, count=1)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 26', s, count=1)
           s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.4.19"', s, count=1)
           signing = """
             release {
