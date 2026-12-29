@@ -1,0 +1,131 @@
+name: Test island APK
+
+# Test-only workflow on the cutout-island fork branch: builds the preview
+# arm64 release APK on GitHub's runner and uploads it to the test release.
+# It is removed before opening a pull request upstream.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: Build test APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CI: "1"
+      EXPO_PUBLIC_APP_ENV: preview
+      NODE_OPTIONS: --max-old-space-size=4608
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free runner disk and add swap
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 8G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.workers.max=2' >> ~/.gradle/gradle.properties
+          df -h "$GITHUB_WORKSPACE"
+          free -h
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: frozen
+
+      - name: Set up Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK packages
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;27.1.12297006" "cmake;3.22.1"
+          ls "$SDK/platforms" "$SDK/ndk" "$SDK/build-tools"
+
+      - name: Prebuild Android project
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          bunx expo prebuild --platform android --no-install
+          ls android/app
+
+      - name: Sign with a throwaway test key and set versionCode 24
+        working-directory: apps/mobile/android
+        shell: bash
+        run: |
+          keytool -genkeypair -v -storetype PKCS12 \
+            -keystore app/release.keystore -alias openbot-test \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass openbot-test -keypass openbot-test \
+            -dname "CN=OpenBot Test, O=OpenBot, C=PL"
+          python3 - <<'PY'
+          import re
+          p = 'app/build.gradle'
+          s = open(p).read()
+          m = re.search(r'versionCode\s+(\d+)', s)
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 24', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.4.19"', s, count=1)
+          signing = """
+            release {
+                storeFile file('release.keystore')
+                storePassword 'openbot-test'
+                keyAlias 'openbot-test'
+                keyPassword 'openbot-test'
+            }
+          """
+          # Insert a release signing config right after the signingConfigs opening brace.
+          s = re.sub(r'signingConfigs\s*\{', 'signingConfigs {' + signing, s, count=1)
+          # Use the release key for the release variant (and debug, harmless for a test build).
+          s = s.replace('signingConfig signingConfigs.debug', 'signingConfig signingConfigs.release')
+          open(p, 'w').write(s)
+          PY
+          grep -n -A12 'signingConfigs' app/build.gradle | head -30
+          grep -n 'versionCode\\|versionName\\|signingConfig ' app/build.gradle | head -10
+
+      - name: Build release APK
+        working-directory: apps/mobile/android
+        shell: bash
+        run: |
+          vmstat -S M 60 &
+          trap 'kill $!' EXIT
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.parallel=false --stacktrace
+          ls -lh app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/openbot-nowbar-test.apk"
+          echo "APK_PATH=$RUNNER_TEMP/openbot-nowbar-test.apk" >> "$GITHUB_ENV"
+
+      - name: Verify and publish APK to the test release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unzip -tq "$APK_PATH"
+          ls -l "$APK_PATH"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK_PATH"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK_PATH" | grep -E "^package:|native-code" | head -3
+          gh release upload cutout-island-test-2026-12-28 "$APK_PATH#openbot-nowbar-test.apk" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Save APK artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: openbot-nowbar-test-apk
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
