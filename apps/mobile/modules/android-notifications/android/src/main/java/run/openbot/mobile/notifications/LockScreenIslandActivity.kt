@@ -34,7 +34,7 @@ class LockScreenIslandActivity : Activity() {
   }
 
   private val handler = Handler(Looper.getMainLooper())
-  private var view: CutoutOverlayView? = null
+  private var view: LockScreenCardView? = null
   private var expanded = false
   private var done = false
   private var props: JSONObject? = null
@@ -58,7 +58,7 @@ class LockScreenIslandActivity : Activity() {
     window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     window.setFormat(PixelFormat.TRANSLUCENT)
     val overlay =
-      CutoutOverlayView(
+      LockScreenCardView(
         context = this,
         onToggle = { toggle() },
         onOutside = { collapse() },
@@ -173,8 +173,8 @@ class LockScreenIslandActivity : Activity() {
     val current = props ?: return
     val overlay = view ?: return
     val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-    val geometry = overlayGeometry(this, wm, current, strings, done, lockScreen = true)
-    val state = if (expanded) STATE_CARD else STATE_TRAY
+    val geometry = lockScreenGeometry(this, wm, current, done)
+    val state = if (expanded) LOCK_STATE_CARD else LOCK_STATE_SUMMARY
     val bounds = geometry.stateBounds(state)
     val width = bounds.width
     val height = bounds.height
