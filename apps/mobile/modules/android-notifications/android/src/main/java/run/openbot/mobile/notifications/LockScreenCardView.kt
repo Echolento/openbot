@@ -149,7 +149,7 @@ internal fun lockScreenGeometry(
   val badgeWidth = lockStatusPillWidth(context, label, 12f, 25f, 13f)
   val summaryHeight = dp(46f)
   val summaryWidth =
-    (dp(15f) + leading + dp(8f) + badgeWidth + dp(12f))
+    (dp(15f).toFloat() + leading + dp(8f) + badgeWidth + dp(12f))
       .roundToInt()
       .coerceIn(dp(128f), max(dp(128f), screenWidth - dp(24f)))
   val summaryLeft =
