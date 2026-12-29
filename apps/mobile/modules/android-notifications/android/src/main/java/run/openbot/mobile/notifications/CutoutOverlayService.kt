@@ -334,7 +334,7 @@ class CutoutOverlayService : Service() {
     }
     expanded = false
     pinned = null
-    render()
+    showOrUpdate()
   }
 
   private fun hideOverlayWindow() {
