@@ -281,6 +281,11 @@ class CutoutOverlayService : Service() {
     val keyguard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager ?: return
     if (!keyguard.isKeyguardLocked) return
     if (!LiveUpdates.cutoutOverlayEnabled(this) || !Settings.canDrawOverlays(this)) return
+    // Samsung Now Bar style relies on the promoted notification instead of an activity.
+    if (LiveUpdates.cutoutOverlayLockScreen(this) != LiveUpdates.LOCK_SCREEN_ISLAND) {
+      hideLockScreen()
+      return
+    }
     val intent =
       Intent(this, LockScreenIslandActivity::class.java).apply {
         action = LockScreenIslandActivity.ACTION_SHOW

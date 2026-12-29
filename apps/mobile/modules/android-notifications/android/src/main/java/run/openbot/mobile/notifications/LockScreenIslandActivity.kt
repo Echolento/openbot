@@ -129,6 +129,7 @@ class LockScreenIslandActivity : Activity() {
     if (intent?.action != ACTION_SHOW) return false
     val keyguard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
     if (keyguard == null || !keyguard.isKeyguardLocked) return false
+    if (LiveUpdates.cutoutOverlayLockScreen(this) != LiveUpdates.LOCK_SCREEN_ISLAND) return false
     val raw = intent.getStringExtra(EXTRA_PROPS) ?: return false
     val parsed =
       try {
@@ -188,12 +189,14 @@ class LockScreenIslandActivity : Activity() {
     params.x = bounds.left
     params.y = bounds.top
     params.format = PixelFormat.TRANSLUCENT
+    // Never take touches or focus away from the lock screen, so swiping and fingerprint
+    // unlock keep working while the card is visible.
     params.flags =
-      params.flags or
+      (params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL.inv()) or
       WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
       WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-      WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-      WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+      WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
       params.layoutInDisplayCutoutMode =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

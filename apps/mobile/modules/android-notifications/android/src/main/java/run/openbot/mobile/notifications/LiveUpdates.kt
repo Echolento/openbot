@@ -63,6 +63,9 @@ internal object LiveUpdates {
   private const val OVERLAY_LAST_PROPS = "lastProps"
   private const val OVERLAY_WIDTH_PERCENT = "widthPercent"
   private const val OVERLAY_HEIGHT_PERCENT = "heightPercent"
+  private const val OVERLAY_LOCK_SCREEN = "lockScreenStyle"
+  const val LOCK_SCREEN_NOW_BAR = "nowbar"
+  const val LOCK_SCREEN_ISLAND = "island"
   private val mainHandler = Handler(Looper.getMainLooper())
 
   @Volatile
@@ -174,26 +177,66 @@ internal object LiveUpdates {
       .apply()
   }
 
-  /** True while the lock screen is showing the island in place of the agent notification. */
+  /**
+   * True while the lock screen is showing the OpenBot island card in place of the agent
+   * notification. Samsung Now Bar style keeps the promoted notification posted instead.
+   */
   private fun islandReplacesNotification(context: Context): Boolean {
     if (!cutoutOverlayEnabled(context) || !canDrawCutoutOverlay(context)) return false
+    if (cutoutOverlayLockScreen(context) != LOCK_SCREEN_ISLAND) return false
     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return false
     return keyguard.isKeyguardLocked
   }
 
-  /** Posts the current agent notification again after the lock screen island goes away. */
-  fun restoreAgentNotification(context: Context) {
+  /** Which lock screen presentation the island uses: Samsung Now Bar or the OpenBot card. */
+  fun cutoutOverlayLockScreen(context: Context): String {
+    val style =
+      context.getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE).getString(OVERLAY_LOCK_SCREEN, null)
+    return if (style == LOCK_SCREEN_ISLAND) LOCK_SCREEN_ISLAND else LOCK_SCREEN_NOW_BAR
+  }
+
+  fun setCutoutOverlayLockScreen(context: Context, style: String) {
+    val next = if (style == LOCK_SCREEN_ISLAND) LOCK_SCREEN_ISLAND else LOCK_SCREEN_NOW_BAR
+    if (next == cutoutOverlayLockScreen(context)) return
+    context
+      .getSharedPreferences(OVERLAY_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putString(OVERLAY_LOCK_SCREEN, next)
+      .apply()
+    if (next != LOCK_SCREEN_ISLAND) {
+      try {
+        context.sendBroadcast(Intent(LockScreenIslandActivity.ACTION_HIDE).setPackage(context.packageName))
+      } catch (_: Exception) {
+        // The lock screen island is not showing.
+      }
+    }
+    syncAgentNotification(context)
+    notifyOverlay(context)
+  }
+
+  /** Posts or removes the agent notification to match the current lock screen style. */
+  fun syncAgentNotification(context: Context) {
     synchronized(lock) {
-      val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-      if (keyguard?.isKeyguardLocked == true) return
+      if (!cutoutOverlayEnabled(context)) return
       val state = readState(context, AGENT_STATE_FILE) ?: return
       if (state.optBoolean("endedByHost")) return
       val props = state.optJSONObject("props") ?: return
-      NotificationManagerCompat.from(context).notifyIfAllowed(
-        AGENT_NOTIFICATION_ID,
-        agentNotification(context, props, state.optLong("startedAt"), stale = false),
-      )
+      if (islandReplacesNotification(context)) {
+        NotificationManagerCompat.from(context).cancel(AGENT_NOTIFICATION_ID)
+      } else {
+        NotificationManagerCompat.from(context).notifyIfAllowed(
+          AGENT_NOTIFICATION_ID,
+          agentNotification(context, props, state.optLong("startedAt"), stale = false),
+        )
+      }
     }
+  }
+
+  /** Posts the current agent notification again after the lock screen island goes away. */
+  fun restoreAgentNotification(context: Context) {
+    val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+    if (keyguard?.isKeyguardLocked == true) return
+    syncAgentNotification(context)
   }
 
   fun cutoutOverlayEnabled(context: Context): Boolean =

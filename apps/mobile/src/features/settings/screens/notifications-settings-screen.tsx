@@ -6,22 +6,26 @@ import { useUniwind } from "uniwind";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { agentLiveActivity } from "@/features/live-activity/agent-live-activity";
 import {
+  CUTOUT_LOCK_SCREEN_DEFAULT,
   CUTOUT_OVERLAY_APPEARANCE_LIMITS,
+  type CutoutLockScreenStyle,
   type CutoutOverlayAppearance,
   canDrawCutoutOverlay,
   cutoutOverlayAppearance,
   cutoutOverlayAvailable,
   cutoutOverlayEnabled,
+  cutoutOverlayLockScreen,
   openCutoutOverlaySettings,
   setCutoutOverlayAppearance,
   setCutoutOverlayEnabled,
+  setCutoutOverlayLockScreen,
   syncCutoutOverlay,
 } from "@/features/live-activity/model/cutout-overlay";
 import { NotificationExceptionEditor } from "@/features/push-notifications/components/notification-exception-editor";
 import { NotificationMatrix } from "@/features/push-notifications/components/notification-matrix";
 import { NotificationRulesSettings } from "@/features/push-notifications/components/notification-rules-settings";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { saveLiveActivitiesPreference, useLiveActivitiesPreference } from "@/features/settings/model/live-activities";
 import { useNotificationRules } from "@/features/settings/model/notification-rules";
 import { notificationSoundKey } from "@/features/settings/model/notification-sounds";
@@ -50,9 +54,13 @@ export function NotificationsSettingsScreen() {
   const [appearance, setAppearanceState] = useState<CutoutOverlayAppearance>(() =>
     overlayAvailable ? cutoutOverlayAppearance() : { widthPercent: 100, heightPercent: 100 },
   );
+  const [lockScreen, setLockScreenState] = useState<CutoutLockScreenStyle>(() =>
+    overlayAvailable ? cutoutOverlayLockScreen() : CUTOUT_LOCK_SCREEN_DEFAULT,
+  );
   const refreshOverlay = useCallback(() => {
     if (!overlayAvailable) return;
     setAppearanceState(cutoutOverlayAppearance());
+    setLockScreenState(cutoutOverlayLockScreen());
     const permitted = canDrawCutoutOverlay();
     const wanted = cutoutOverlayEnabled();
     if (wanted && !permitted) {
@@ -130,6 +138,12 @@ export function NotificationsSettingsScreen() {
     if (!overlayAvailable) return;
     setAppearanceState(next);
     setCutoutOverlayAppearance(next);
+  }
+
+  function changeLockScreen(next: CutoutLockScreenStyle) {
+    if (!overlayAvailable || next === lockScreen) return;
+    setLockScreenState(next);
+    setCutoutOverlayLockScreen(next);
   }
 
   function changeOverlay(enabled: boolean) {
@@ -232,7 +246,9 @@ export function NotificationsSettingsScreen() {
           failure={liveActivitiesFailure.failure}
           footer={
             t(isAndroid ? "mobile.settings.liveUpdates.footer" : "mobile.settings.liveActivities.footer") +
-            (overlayAvailable ? `\n\n${t("mobile.settings.liveUpdates.overlayFooter")}` : "")
+            (overlayAvailable
+              ? `\n\n${t("mobile.settings.liveUpdates.overlayFooter")}\n\n${t("mobile.settings.liveUpdates.lockScreenFooter")}`
+              : "")
           }
         >
           <SettingsRow>
@@ -256,6 +272,26 @@ export function NotificationsSettingsScreen() {
                 dark={dark}
                 onValueChange={changeOverlay}
               />
+            </SettingsRow>
+          ) : null}
+          {overlayAvailable ? (
+            <SettingsRow
+              disabled={!overlayEnabled}
+              trailing={
+                <SettingsPicker<CutoutLockScreenStyle>
+                  value={lockScreen}
+                  enabled={overlayEnabled}
+                  dark={dark}
+                  label={t("mobile.settings.liveUpdates.lockScreen")}
+                  options={[
+                    { value: "nowbar", label: t("mobile.settings.liveUpdates.lockScreenNowBar") },
+                    { value: "island", label: t("mobile.settings.liveUpdates.lockScreenIsland") },
+                  ]}
+                  onChange={changeLockScreen}
+                />
+              }
+            >
+              <Typography.Paragraph>{t("mobile.settings.liveUpdates.lockScreen")}</Typography.Paragraph>
             </SettingsRow>
           ) : null}
           {overlayAvailable ? (

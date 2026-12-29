@@ -349,6 +349,11 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.liveUpdates.overlayHeight": "Height",
   "mobile.settings.liveUpdates.overlayFooter":
     "Shows the cutout island while you use other apps. Android keeps ordinary overlays off the lock screen.",
+  "mobile.settings.liveUpdates.lockScreen": "Lock screen",
+  "mobile.settings.liveUpdates.lockScreenNowBar": "Samsung Now Bar",
+  "mobile.settings.liveUpdates.lockScreenIsland": "Island card",
+  "mobile.settings.liveUpdates.lockScreenFooter":
+    "Samsung Now Bar puts live updates in the system bar, so fingerprint and swipe unlock keep working. Island card draws OpenBot's own card at the top of the lock screen and may cover the unlock controls.",
   "mobile.settings.liveUpdates.overlayChannel": "Cutout island",
   "mobile.settings.liveUpdates.overlayHint": "Agent activity is showing around the camera cutout",
   "mobile.settings.notifications.title": "Notifications",

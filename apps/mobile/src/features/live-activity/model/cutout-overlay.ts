@@ -11,6 +11,8 @@ interface CutoutOverlayNativeModule {
   cutoutOverlayEnabled(): boolean;
   cutoutOverlayAppearance(): string;
   setCutoutOverlayAppearance(widthPercent: number, heightPercent: number): void;
+  cutoutOverlayLockScreen(): string;
+  setCutoutOverlayLockScreen(style: string): void;
   canDrawCutoutOverlay(): boolean;
   openCutoutOverlaySettings(): void;
 }
@@ -30,6 +32,13 @@ export const CUTOUT_OVERLAY_APPEARANCE_DEFAULT: CutoutOverlayAppearance = {
   widthPercent: 100,
   heightPercent: 100,
 };
+
+/** Samsung Now Bar shows the promoted notification; the island card is OpenBot's own overlay. */
+export type CutoutLockScreenStyle = "nowbar" | "island";
+
+export const CUTOUT_LOCK_SCREEN_DEFAULT: CutoutLockScreenStyle = "nowbar";
+
+const lockScreenSchema = z.enum(["nowbar", "island"]);
 
 function clampPercent(value: unknown, limit: { min: number; max: number; step: number }, fallback: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -119,6 +128,24 @@ export function setCutoutOverlayAppearance(appearance: CutoutOverlayAppearance):
   };
   try {
     overlayModule()?.setCutoutOverlayAppearance(next.widthPercent, next.heightPercent);
+  } catch {
+  } finally {
+    notify();
+  }
+}
+
+export function cutoutOverlayLockScreen(): CutoutLockScreenStyle {
+  try {
+    const parsed = lockScreenSchema.safeParse(overlayModule()?.cutoutOverlayLockScreen());
+    return parsed.success ? parsed.data : CUTOUT_LOCK_SCREEN_DEFAULT;
+  } catch {
+    return CUTOUT_LOCK_SCREEN_DEFAULT;
+  }
+}
+
+export function setCutoutOverlayLockScreen(style: CutoutLockScreenStyle): void {
+  try {
+    overlayModule()?.setCutoutOverlayLockScreen(style);
   } catch {
   } finally {
     notify();

@@ -90,6 +90,14 @@ class LiveUpdatesModule : Module() {
       LiveUpdates.setCutoutOverlayAppearance(context, widthPercent, heightPercent)
     }
 
+    Function("cutoutOverlayLockScreen") {
+      LiveUpdates.cutoutOverlayLockScreen(context)
+    }
+
+    Function("setCutoutOverlayLockScreen") { style: String ->
+      LiveUpdates.setCutoutOverlayLockScreen(context, style)
+    }
+
     Function("setCutoutOverlayForeground") { active: Boolean ->
       LiveUpdates.setCutoutOverlayForeground(context, active)
     }
