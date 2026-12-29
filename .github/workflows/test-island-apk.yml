@@ -4,6 +4,10 @@ name: Test island APK
 # arm64 release APK on GitHub's runner and uploads it to the test release.
 # It is removed before opening a pull request upstream.
 on:
+  push:
+    branches: [cutout-island]
+    paths:
+      - .github/workflows/test-island-apk.yml
   workflow_dispatch:
 
 permissions:
