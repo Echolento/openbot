@@ -555,11 +555,10 @@ internal fun overlayGeometry(
   val compactHeight = max(dp(20f), (basePillHeight.toFloat() * heightScale).roundToInt())
   val compactWidth = max(dp(64f), (basePillWidth.toFloat() * widthScale).roundToInt())
   val statusBottom = max(statusHeight, statusInset)
-  // Sit the pill around the camera hole like a Dynamic Island: its bottom edge lines up with
-  // the cutout's lower bound (the status bar line), then lift it a further 10 px so it sits
-  // just above that line. The compact window extends an invisible touch area below the pill so
-  // touches still reach the overlay.
-  val pillTop = max(0, rect.bottom - compactHeight - 10)
+  // Sit the pill half over the camera hole: its top half intersects the lower part of the cutout
+  // and its bottom half extends below the status bar line, keeping the pill dimensions unchanged.
+  // The compact window extends an invisible touch area below the pill so touches still reach it.
+  val pillTop = max(0, rect.bottom - compactHeight / 2)
   val compactEdge = dp(4f)
   val compactLeft =
     (cutoutCenterX - compactWidth / 2f)
