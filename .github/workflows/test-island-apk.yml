@@ -101,7 +101,7 @@ jobs:
           open(p, 'w').write(s)
           PY
           grep -n -A12 'signingConfigs' app/build.gradle | head -30
-          grep -n 'versionCode\\|versionName\\|signingConfig ' app/build.gradle | head -10
+          grep -nE 'versionCode|versionName|signingConfig ' app/build.gradle | head -10
 
       - name: Build release APK
         working-directory: apps/mobile/android
